@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PadHaus Whitepaper</title>
+<meta name="description" content="PadHaus whitepaper: fair launch launchpad, launch free gas only, creator set trade fee frozen at launch, graduation liquidity locked by the factory.">
+<link rel="stylesheet" href="style.css?v=20261206c">
+<link rel="icon" type="image/png" href="logo-mark.png">
+<script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
+</head>
+<body>
+<header>
+  <a href="index.html" class="brand"><img class="brand-mark" src="logo-mark.png" alt="">PadHaus</a> <span class="muted">— fair-launch launchpad</span>
+  <nav>
+    <a href="index.html">Tokens</a>
+    <a href="launch.html">Launch Token</a>
+    <a href="stake.html">Stake</a>
+    <a href="whitepaper.html">Whitepaper</a>
+    <a href="https://x.com/padhaus" target="_blank" rel="noopener">X</a>
+  </nav>
+</header>
+<main>
+  <section class="hero">
+    <h1>PadHaus Whitepaper</h1>
+    <p class="hero-sub">Fair launch launchpad. Launch free, gas only.</p>
+  </section>
+  <section>
+    <h2>What PadHaus is</h2>
+    <p>PadHaus is a fair launch launchpad live on Robinhood Chain, Base Chain, and Binance Smart Chain. Anyone can launch a token for free, paying only network gas. There is no presale, no whitelist, and no private round on the curve. Every buyer trades on the same bonding curve from the first block.</p>
+    <h2>How a launch works</h2>
+    <ol>
+      <li>The deployer creates a token and picks a trade fee between 0% and 5%. The web default is 1%.</li>
+      <li>The chosen fee is frozen at launch. It cannot be changed later, by the deployer or by PadHaus.</li>
+      <li>The token trades on a bonding curve. Starting market cap is about $5,000 by design.</li>
+      <li>When the curve collects 4.2 ETH on ETH chains, or 13 BNB on Binance Smart Chain, the token graduates. Graduation market cap is about $30,000.</li>
+      <li>At graduation, liquidity moves to Uniswap V3 on Robinhood Chain and Base Chain, or PancakeSwap V3 on Binance Smart Chain.</li>
+    </ol>
+    <h2>Graduation liquidity</h2>
+    <p>Graduation liquidity is held by the factory contract permanently. There is no withdrawal function and no admin key that can pull it. Liquidity that graduates on PadHaus cannot be rugged by the deployer or by the platform.</p>
+    <h2>Trade fees</h2>
+    <p>Every trade on the curve pays the fee the deployer froze at launch.</p>
+    <ul>
+      <li>70% of trade fees go to the creator.</li>
+      <li>30% of trade fees go to the platform.</li>
+      <li>The creator can direct part of the creator share to automatic buyback and burn, and part to a community wallet. Buyback funds accrue automatically and anyone can trigger execution.</li>
+      <li>A 2% graduation fee applies at graduation.</li>
+    </ul>
+    <p>Creators keep earning after graduation. Post graduation pool fees keep flowing to the claim rails, and anyone can trigger collection.</p>
+    <h2>$PHAUS, the platform token</h2>
+    <p>$PHAUS is the platform token of PadHaus. It has not launched yet. When it launches, it will launch fair on padhaus.fun on the same bonding curve as every other token on the platform, with a 1% trade fee.</p>
+    <p>Half of the $PHAUS creator share accrues for buyback and burn, and anyone can trigger it. The other half of the creator share and the platform share fund operations and, once staking is live, staker rewards.</p>
+    <p>Staking is built and tested, and the Stake page shows not live yet on current chains. When staking goes live, $PHAUS stakers earn a share of the platform trade fees the launchpad collects.</p>
+    <p>The official $PHAUS contract address will be announced only on @padhaus and padhaus.fun at launch. Any token using the PadHaus name or the $PHAUS ticker before that announcement is not the official token.</p>
+    <h2>Cross chain</h2>
+    <p>PadHaus factories are live on three chains with the same economics on each. Tokens launched on PadHaus are standard ERC20 tokens on their home chain.</p>
+    <h2>Principles</h2>
+    <ul>
+      <li>Launch free. Gas only.</li>
+      <li>The deployer picks the fee. The fee is frozen forever.</li>
+      <li>Graduation liquidity is locked by the factory, permanently.</li>
+      <li>No admin key can pull graduated liquidity.</li>
+      <li>The platform token launches on the same curve as everyone else.</li>
+    </ul>
+    <p><a href="index.html">padhaus.fun</a></p>
+  </section>
+</main>
+</body>
+</html>
