@@ -1019,19 +1019,56 @@ function initChainUI() {
   const switcher = document.getElementById("chainSwitcher");
   if (switcher) {
     switcher.innerHTML = "";
+    const activeCfg = PADHAUS_CHAINS[activeChainId];
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "chain-dropdown-trigger";
+    trigger.innerHTML = chainLogoSvg(activeChainId) + '<span class="chain-dropdown-chevron" aria-hidden="true"></span>';
+    trigger.title = activeCfg ? activeCfg.name : "Network";
+    trigger.setAttribute("aria-label", activeCfg ? activeCfg.name : "Network");
+    trigger.setAttribute("aria-haspopup", "menu");
+    trigger.setAttribute("aria-expanded", "false");
+    const menu = document.createElement("div");
+    menu.className = "chain-dropdown-menu";
+    menu.setAttribute("role", "menu");
+    menu.hidden = true;
+    const closeMenu = () => {
+      menu.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      switcher.classList.remove("open");
+    };
+    trigger.onclick = (event) => {
+      event.stopPropagation();
+      const opening = menu.hidden;
+      menu.hidden = !opening;
+      trigger.setAttribute("aria-expanded", opening ? "true" : "false");
+      switcher.classList.toggle("open", opening);
+    };
     for (const id of PADHAUS_CHAIN_ORDER) {
       const cfg = PADHAUS_CHAINS[id];
       if (!cfg) continue;
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "chain-logo-btn" + (id === activeChainId ? " active" : "");
-      btn.innerHTML = chainLogoSvg(id);
+      btn.className = "chain-dropdown-option" + (id === activeChainId ? " active" : "");
+      btn.innerHTML = chainLogoSvg(id) + (id === activeChainId ? '<span class="chain-dropdown-check" aria-hidden="true">✓</span>' : "");
       btn.title = cfg.name;
+      btn.setAttribute("role", "menuitemradio");
       btn.setAttribute("aria-label", cfg.name);
-      btn.setAttribute("aria-pressed", id === activeChainId ? "true" : "false");
-      btn.onclick = () => { if (id !== activeChainId) onChainSelected(id); };
-      switcher.appendChild(btn);
+      btn.setAttribute("aria-checked", id === activeChainId ? "true" : "false");
+      btn.onclick = () => {
+        closeMenu();
+        if (id !== activeChainId) onChainSelected(id);
+      };
+      menu.appendChild(btn);
     }
+    switcher.appendChild(trigger);
+    switcher.appendChild(menu);
+    document.addEventListener("click", (event) => {
+      if (!switcher.contains(event.target)) closeMenu();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeMenu();
+    });
   }
   document.querySelectorAll("[data-native-symbol]").forEach((el) => { el.textContent = nativeSymbol(); });
 }
