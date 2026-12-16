@@ -932,6 +932,7 @@ function applyChainAccent() {
   const cfg0 = getChain();
   if (!cfg0 || !cfg0.accent) return;
   const acc = padhausTheme() === "light" && cfg0.accentLight ? cfg0.accentLight : cfg0.accent;
+  document.documentElement.dataset.chain = String(cfg0.chainId);
   document.documentElement.style.setProperty("--accent", acc);
   if (cfg0.accentText) document.documentElement.style.setProperty("--accent-text", cfg0.accentText);
 }

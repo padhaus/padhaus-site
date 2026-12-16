@@ -596,3 +596,22 @@ header{background:color-mix(in srgb,var(--accent) 9%,var(--header-bg))}
   background:color-mix(in srgb,var(--accent) 5%,var(--surface));
 }
 .chain-dropdown-menu{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+
+/* Base blue needs a stronger wash: #0052ff is much darker than the
+ * Robinhood lime and BSC gold at the same mix percentages. */
+html[data-chain="8453"] body{
+  background-color:color-mix(in srgb,var(--accent) 20%,var(--bg));
+  background-image:
+    radial-gradient(1200px 560px at 50% -180px,color-mix(in srgb,var(--accent) 52%,transparent),transparent 72%),
+    linear-gradient(180deg,color-mix(in srgb,var(--accent) 30%,transparent),transparent 520px),
+    repeating-linear-gradient(90deg,transparent 0 79px,color-mix(in srgb,var(--accent) 9%,transparent) 79px 80px);
+}
+html[data-chain="8453"] header,
+html[data-chain="8453"] .tokens-toolbar{background:color-mix(in srgb,var(--accent) 17%,var(--header-bg))}
+html[data-chain="8453"] .card,
+html[data-chain="8453"] .feature,
+html[data-chain="8453"] .hero-stats,
+html[data-chain="8453"] .trending-card,
+html[data-chain="8453"] .segmented,
+html[data-chain="8453"] .view-toggle{background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+html[data-chain="8453"] .chain-dropdown-menu{background:color-mix(in srgb,var(--accent) 13%,var(--surface))}
