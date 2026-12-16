@@ -577,3 +577,22 @@ header .chain-badge{display:none}
 .chain-dropdown-option.active{opacity:1;background:var(--surface-2);border-color:var(--text)}
 .chain-dropdown-check{position:absolute;right:4px;top:2px;font-size:18px;font-weight:950;line-height:1;color:var(--accent)}
 @media(max-width:760px){.chain-dropdown-trigger{width:70px;height:44px}.chain-dropdown-trigger>svg{width:34px;height:34px;flex-basis:34px}.chain-dropdown-menu{width:70px}}
+
+/* Chain-tinted page background (2026-12-17): the whole canvas follows
+ * the active chain accent, not just buttons and badges. Derived from
+ * --accent, which app.js swaps per chain, so Robinhood reads green,
+ * Base blue, and BSC gold in both themes. */
+body{
+  background-color:color-mix(in srgb,var(--accent) 11%,var(--bg));
+  background-image:
+    radial-gradient(1200px 560px at 50% -180px,color-mix(in srgb,var(--accent) 30%,transparent),transparent 72%),
+    linear-gradient(180deg,color-mix(in srgb,var(--accent) 16%,transparent),transparent 460px),
+    repeating-linear-gradient(90deg,transparent 0 79px,color-mix(in srgb,var(--accent) 5%,transparent) 79px 80px);
+  transition:background-color .45s ease,color .4s ease;
+}
+header{background:color-mix(in srgb,var(--accent) 9%,var(--header-bg))}
+.tokens-toolbar{background:color-mix(in srgb,var(--accent) 9%,var(--header-bg))}
+.card,.feature,.hero-stats,.trending-card,.segmented,.view-toggle{
+  background:color-mix(in srgb,var(--accent) 5%,var(--surface));
+}
+.chain-dropdown-menu{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
