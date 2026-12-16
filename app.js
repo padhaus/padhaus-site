@@ -1006,27 +1006,32 @@ function initHeaderWallet() {
   paintHeaderWallet(null);
 }
 
+function chainLogoSvg(chainId) {
+  if (chainId === 4663) return '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="10" fill="#00c805"/><path d="M34.5 8.5c-9.8.7-17.6 7.2-20.3 16.4-1 3.4-1.2 7.2-.7 11.1l-3.2 4.2 2.5 2 3.1-4c9.7 1.7 18.2-3.9 20.7-13.4 1-3.8 1-8.2.2-12.7-.2-1.2-.7-2.4-1.3-3.6h-1ZM18.8 31.7c.6-7.8 5.3-14.2 12.5-17.2-2.2 6.9-6.5 12.2-12.5 17.2Z" fill="#111"/></svg>';
+  if (chainId === 8453) return '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="10" fill="#0052ff"/><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7"/><rect x="17" y="21" width="24" height="6" fill="#fff"/></svg>';
+  return '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="10" fill="#181a20"/><g fill="#f0b90b"><path d="M24 16l8 8-8 8-8-8z"/><path d="M24 3l6 6-6 6-6-6zM24 33l6 6-6 6-6-6zM9 18l6 6-6 6-6-6zM39 18l6 6-6 6-6-6z"/></g></svg>';
+}
+
 function initChainUI() {
   applyChainAccent();
   initThemeUI();
   initHeaderWallet();
-  const select = document.getElementById("chainSwitcher");
-  if (select) {
-    select.innerHTML = "";
+  const switcher = document.getElementById("chainSwitcher");
+  if (switcher) {
+    switcher.innerHTML = "";
     for (const id of PADHAUS_CHAIN_ORDER) {
       const cfg = PADHAUS_CHAINS[id];
       if (!cfg) continue;
-      const opt = document.createElement("option");
-      opt.value = String(id);
-      opt.textContent = cfg.name;
-      select.appendChild(opt);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chain-logo-btn" + (id === activeChainId ? " active" : "");
+      btn.innerHTML = chainLogoSvg(id);
+      btn.title = cfg.name;
+      btn.setAttribute("aria-label", cfg.name);
+      btn.setAttribute("aria-pressed", id === activeChainId ? "true" : "false");
+      btn.onclick = () => { if (id !== activeChainId) onChainSelected(id); };
+      switcher.appendChild(btn);
     }
-    // Every registered chain is in PADHAUS_CHAIN_ORDER and
-    // resolveInitialChainId() falls back to the default chain for
-    // unknown ids, so the active chain always has a matching option
-    // and the switcher can never render empty.
-    select.value = String(activeChainId);
-    select.onchange = () => { onChainSelected(Number(select.value)); };
   }
   const badgeText = chainBadgeText();
   document.querySelectorAll(".chain-badge").forEach((el) => { el.textContent = badgeText; });

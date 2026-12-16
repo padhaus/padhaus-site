@@ -91,7 +91,7 @@ const PADHAUS_CHAINS = {
 };
 
 /* Display order in the network switcher dropdown (default chain first). */
-const PADHAUS_CHAIN_ORDER = [4663, 56, 8453];
+const PADHAUS_CHAIN_ORDER = [4663, 8453, 56];
 
 /* Active chain when the user has never picked one. */
 const PADHAUS_DEFAULT_CHAIN_ID = 4663;
