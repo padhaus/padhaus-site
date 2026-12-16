@@ -456,3 +456,95 @@ a.token-link:hover .token-logo { border-color: var(--accent-border); }
   .trow-head { grid-template-columns: minmax(200px, 2fr) .72fr .95fr 1.35fr .85fr 1.15fr 1fr .6fr; }
   .view-grid .trow { display: flex; }
 }
+
+/* ---------- PadHaus fortress redesign (2026-12-17) ----------
+ * Inspired only by the scan speed of modern launch boards: dense stats,
+ * a dominant chart, and an obvious chain control. The identity is its
+ * own: squared stone panels, heavy rules, copper detailing, and the
+ * per-chain accent used as a signal rather than a neon wash. */
+:root{
+  --bg:#07090d;--surface:#0d1117;--surface-2:#141a22;--border:#242d39;
+  --border-strong:#3a4656;--text:#f2f4f7;--muted:#9aa8b8;--copper:#c98a4b;
+  --header-bg:rgba(7,9,13,.94);--hover:#1d2632;
+}
+[data-theme="light"]{--bg:#eef0f2;--surface:#fff;--surface-2:#e3e7eb;--border:#cbd2da;--border-strong:#98a5b3;--text:#10151c;--muted:#536273;--header-bg:rgba(238,240,242,.94);--hover:#d7dde4}
+body{background-image:linear-gradient(180deg,var(--accent-softer),transparent 340px),repeating-linear-gradient(90deg,transparent 0 79px,color-mix(in srgb,var(--text) 2.5%,transparent) 79px 80px)}
+header{padding:.72rem 1.25rem;border-bottom:3px solid var(--text);box-shadow:none}
+header .brand{font-size:1.45rem;font-weight:950;letter-spacing:-.04em;text-transform:uppercase;color:var(--text)}
+.brand-mark{height:34px;filter:none}
+header .brand + .muted{display:none}
+nav{gap:.15rem}nav a{border-radius:2px;text-transform:uppercase;font-size:.78rem;font-weight:800;letter-spacing:.06em}
+nav a:hover{background:var(--text);color:var(--bg)}
+.chain-switcher{border-radius:2px;border:2px solid var(--text);background:var(--accent);color:var(--accent-text);text-transform:uppercase;padding:.58rem .8rem;box-shadow:4px 4px 0 var(--copper)}
+.theme-toggle{border-radius:2px;border:2px solid var(--border-strong)}
+.chain-badge{border-radius:2px}
+main{max-width:1240px}main.wide{max-width:1440px}
+footer{max-width:1440px}
+.card,.feature,.hero-stats,.segmented,.view-toggle,.trending-card{border-radius:3px;box-shadow:none}
+.card{border-top:3px solid var(--border-strong)}
+button,input,.pair-filter{border-radius:2px}
+button{text-transform:uppercase;letter-spacing:.04em}
+.badge{border-radius:2px}
+.hero{text-align:left;padding:3.4rem 0 2rem;border-bottom:3px solid var(--text)}
+.hero::before,.hero::after{display:none}
+.hero h1{font-size:clamp(3.4rem,9vw,8.5rem);line-height:.86;font-weight:950;letter-spacing:-.065em;text-transform:uppercase;margin:1rem 0}
+.hero-sub{margin:0;max-width:720px;font-size:1.16rem}
+.hero-cta{justify-content:flex-start;margin:1.7rem 0 2.2rem}
+.hero-cta button{border-radius:2px;padding:1rem 1.5rem;box-shadow:6px 6px 0 var(--copper)}
+.hero-cta a:first-child button{background:var(--accent);box-shadow:6px 6px 0 var(--copper)}
+.hero-stats{max-width:none;margin:0 0 1rem;padding:0;gap:0;background:var(--surface);border:2px solid var(--border-strong);backdrop-filter:none}
+.hero-stat{padding:1.05rem;border-right:1px solid var(--border)}
+.hero-stat:last-child{border-right:0}
+.hero-stat-value{font-size:2rem;color:var(--text)}
+.hero-stat-label{text-transform:uppercase;font-weight:750;letter-spacing:.04em}
+.features{gap:0;border:1px solid var(--border)}
+.feature{border:0;border-right:1px solid var(--border);padding:1.25rem}
+.feature:last-child{border-right:0}.feature::before{height:5px;background:var(--copper)}
+.feature h3{color:var(--text);text-transform:uppercase;letter-spacing:.04em}
+.hero-note{margin-left:0;text-align:left}
+main>h2{font-size:clamp(2rem,5vw,3.6rem);text-transform:uppercase;font-weight:950;letter-spacing:-.04em}
+main>h2::after{width:90px;height:6px;border-radius:0;background:var(--accent)}
+.token-search input{border:2px solid var(--border-strong);padding:.85rem 1rem;background:var(--surface)}
+.tokens-toolbar{position:sticky;top:64px;z-index:5;background:var(--header-bg);padding:.65rem 0;border-bottom:2px solid var(--border-strong)}
+.seg-btn.active,.view-btn.active{box-shadow:none}
+.token-card{border-left:5px solid var(--border-strong)}
+.token-card:hover{border-left-color:var(--accent);transform:none;box-shadow:6px 6px 0 var(--accent-softer)}
+.token-logo{border-radius:3px}
+.progress{height:12px;border-radius:0}.progress-fill{border-radius:0;background:var(--accent);box-shadow:none}
+.trending-card{border-top:4px solid var(--copper)}
+.trending-label{color:var(--text)}
+.group-title{text-transform:uppercase;font-weight:900}
+.group-title::before{border-radius:0;background:var(--copper);box-shadow:none}
+
+/* Token terminal: chart dominates, stats and trade form form a rail. */
+.token-main{display:flex;flex-direction:column}
+.token-main>.card-head{border-bottom:3px solid var(--text);padding:1rem 0}
+.token-main #title{font-size:clamp(2rem,5vw,4rem);line-height:.95;text-transform:uppercase;font-weight:950;letter-spacing:-.045em;margin:0}
+.token-main .token-logo{width:76px;height:76px}
+.token-chart{order:5;border-top:6px solid var(--accent);padding:1.2rem}
+.token-stats{order:6}.trade-grid{order:7}.token-main>#status{order:8}
+.chart-price{font-size:clamp(2rem,5vw,3.4rem);font-weight:950}
+.price-chart{background:linear-gradient(180deg,var(--accent-softer),transparent);border:1px solid var(--border)}
+.vol-windows{border-top:2px solid var(--border-strong)}
+.vol-window-value{font-size:1.25rem;font-weight:900}
+.token-stats th{text-transform:uppercase;font-size:.72rem;letter-spacing:.06em;color:var(--muted)}
+.token-stats td{font-weight:750;text-align:right}
+.trade-grid .card{border-top:6px solid var(--copper)}
+.trade-grid h3{font-size:1.6rem;text-transform:uppercase;font-weight:950}
+.trade-grid button{width:100%;padding:.9rem}
+@media(min-width:1024px){
+  .token-main{display:grid;grid-template-columns:minmax(0,1fr) 380px;column-gap:1rem;align-items:start}
+  .token-main>#notice,.token-main>.card-head,.token-main>#description,.token-main>#links{grid-column:1/-1}
+  .token-chart{grid-column:1;grid-row:5/8;margin:0}
+  .token-stats{grid-column:2;grid-row:5}
+  .trade-grid{grid-column:2;grid-row:6;grid-template-columns:1fr}
+  .token-main>#status{grid-column:1/-1}
+}
+@media(max-width:760px){
+  header{padding:.65rem .8rem}nav{order:3;width:100%;overflow-x:auto}
+  .tokens-toolbar{top:104px}
+  .hero{padding-top:2rem}.hero-stat{border-bottom:1px solid var(--border)}
+  .features{grid-template-columns:1fr}.feature{border-right:0;border-bottom:1px solid var(--border)}
+  .token-main .token-logo{width:58px;height:58px}
+}
+header .chain-badge{display:none}
