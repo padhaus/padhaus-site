@@ -1007,7 +1007,7 @@ function initHeaderWallet() {
 }
 
 function chainLogoSvg(chainId) {
-  if (chainId === 4663) return '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="10" fill="#00c805"/><path d="M34.5 8.5c-9.8.7-17.6 7.2-20.3 16.4-1 3.4-1.2 7.2-.7 11.1l-3.2 4.2 2.5 2 3.1-4c9.7 1.7 18.2-3.9 20.7-13.4 1-3.8 1-8.2.2-12.7-.2-1.2-.7-2.4-1.3-3.6h-1ZM18.8 31.7c.6-7.8 5.3-14.2 12.5-17.2-2.2 6.9-6.5 12.2-12.5 17.2Z" fill="#111"/></svg>';
+  if (chainId === 4663) return '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="10" fill="#a6ff4d"/><path d="M34.5 8.5c-9.8.7-17.6 7.2-20.3 16.4-1 3.4-1.2 7.2-.7 11.1l-3.2 4.2 2.5 2 3.1-4c9.7 1.7 18.2-3.9 20.7-13.4 1-3.8 1-8.2.2-12.7-.2-1.2-.7-2.4-1.3-3.6h-1ZM18.8 31.7c.6-7.8 5.3-14.2 12.5-17.2-2.2 6.9-6.5 12.2-12.5 17.2Z" fill="#111"/></svg>';
   if (chainId === 8453) return '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="10" fill="#0052ff"/><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7"/><rect x="17" y="21" width="24" height="6" fill="#fff"/></svg>';
   return '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="10" fill="#181a20"/><g fill="#f0b90b"><path d="M24 16l8 8-8 8-8-8z"/><path d="M24 3l6 6-6 6-6-6zM24 33l6 6-6 6-6-6zM9 18l6 6-6 6-6-6zM39 18l6 6-6 6-6-6z"/></g></svg>';
 }
