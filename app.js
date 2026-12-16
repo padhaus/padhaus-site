@@ -1033,13 +1033,7 @@ function initChainUI() {
       switcher.appendChild(btn);
     }
   }
-  const badgeText = chainBadgeText();
-  document.querySelectorAll(".chain-badge").forEach((el) => { el.textContent = badgeText; });
-  document.querySelectorAll("[data-chain-name]").forEach((el) => { el.textContent = getChain().name; });
   document.querySelectorAll("[data-native-symbol]").forEach((el) => { el.textContent = nativeSymbol(); });
-  document.querySelectorAll("[data-chain-hero]").forEach((el) => {
-    el.textContent = getChain().name;
-  });
 }
 
 document.addEventListener("DOMContentLoaded", initChainUI);

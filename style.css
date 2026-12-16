@@ -557,3 +557,6 @@ header .chain-badge{display:none}
 .chain-logo-btn.active{opacity:1;filter:none;border-color:var(--text);box-shadow:3px 3px 0 var(--copper)}
 .chain-logo-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:760px){.chain-logo-btn{width:38px;height:38px}}
+.chain-logo-inline svg{display:block;width:100%;height:100%}
+.chain-logo-inline{display:inline-block;width:30px;height:30px;line-height:0;vertical-align:middle}
+.group-title .chain-logo-inline{width:38px;height:38px}
