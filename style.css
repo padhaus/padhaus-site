@@ -676,3 +676,4 @@ html[data-chain="8453"] .chain-dropdown-menu{background:color-mix(in srgb,var(--
   .sticky-trade button{padding:.65rem 1.1rem}
   .sticky-trade .sticky-buy{background:var(--accent);color:var(--on-accent,#111)}
 }
+.sticky-trade{order:12}
