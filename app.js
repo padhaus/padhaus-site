@@ -363,6 +363,71 @@ async function scanDeployedTokens(address) {
   return { tokens, unreadChains };
 }
 
+/* Token detail page reads, through the same fallback RPC walk as the
+ * homepage/profile. The page used to read through one ethers provider
+ * on the primary RPC with no timeout: in an in-app wallet browser
+ * where that endpoint hangs or throws "Failed to fetch", the whole
+ * page stayed on placeholders (no name, no logo, no price) and the
+ * chart never even started. One batched request per endpoint, first
+ * endpoint that completes wins. */
+async function loadTokenDetails(chainId, tokenAddr, account) {
+  const factoryAddr = factoryAddressFor(chainId);
+  if (!factoryAddr) throw new Error("No factory on this network yet.");
+  const calls = [
+    { to: tokenAddr, data: ERC20_IFACE.encodeFunctionData("name", []) },
+    { to: tokenAddr, data: ERC20_IFACE.encodeFunctionData("symbol", []) },
+    { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("spotPrice", [tokenAddr]) },
+    { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("getCurve", [tokenAddr]) },
+    { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("buybackBalance", [tokenAddr]) },
+    { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("creatorFees", [tokenAddr]) },
+    { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("communityFees", [tokenAddr]) }
+  ];
+  if (account) {
+    calls.push({ to: tokenAddr, data: ERC20_IFACE.encodeFunctionData("balanceOf", [account]) });
+  }
+  let lastError = null;
+  for (const url of rpcUrlsFor(chainId)) {
+    try {
+      const r = await rpcEthCallBatch(url, calls, 6000);
+      return {
+        name: ERC20_IFACE.decodeFunctionResult("name", r[0])[0],
+        symbol: ERC20_IFACE.decodeFunctionResult("symbol", r[1])[0],
+        price: FACTORY_IFACE.decodeFunctionResult("spotPrice", r[2])[0],
+        curve: FACTORY_IFACE.decodeFunctionResult("getCurve", r[3])[0],
+        buybackBalance: FACTORY_IFACE.decodeFunctionResult("buybackBalance", r[4])[0],
+        creatorFees: FACTORY_IFACE.decodeFunctionResult("creatorFees", r[5])[0],
+        communityFees: FACTORY_IFACE.decodeFunctionResult("communityFees", r[6])[0],
+        myBalance: account ? ERC20_IFACE.decodeFunctionResult("balanceOf", r[7])[0] : null,
+        rpcUrl: url
+      };
+    } catch (e) {
+      lastError = e; /* next endpoint gets the whole read */
+    }
+  }
+  throw lastError || new Error("Could not read this network right now.");
+}
+
+/* Buy/sell estimates through the same fallback RPC walk. */
+async function loadTokenQuotes(chainId, tokenAddr, buyWei, sellWei) {
+  const factoryAddr = factoryAddressFor(chainId);
+  const calls = [], kinds = [];
+  if (buyWei) { calls.push({ to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("quoteBuy", [tokenAddr, buyWei]) }); kinds.push("buy"); }
+  if (sellWei) { calls.push({ to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("quoteSell", [tokenAddr, sellWei]) }); kinds.push("sell"); }
+  if (!calls.length) return {};
+  let lastError = null;
+  for (const url of rpcUrlsFor(chainId)) {
+    try {
+      const r = await rpcEthCallBatch(url, calls, 6000);
+      const out = {};
+      kinds.forEach((kind, i) => {
+        out[kind] = FACTORY_IFACE.decodeFunctionResult(kind === "buy" ? "quoteBuy" : "quoteSell", r[i]);
+      });
+      return out;
+    } catch (e) { lastError = e; }
+  }
+  throw lastError || new Error("Could not read quotes right now.");
+}
+
 /* ---------- Staking (PhausStaking) ---------- */
 
 function stakingAddressFor(chainId) {
@@ -1391,19 +1456,35 @@ function ipfsToHttp(uri) {
   return urls.length ? urls[0] : null;
 }
 
-/* Point an <img> at the first gateway and advance on every load error.
- * The caller's fallback runs only after every gateway has failed. */
+/* Race every gateway in parallel and show the first image that
+ * actually loads. Sequential fallback left logos blank for many
+ * seconds when the first gateway hung instead of erroring (seen in
+ * TokenPocket); racing costs a few small requests and the winner is
+ * usually sub-second. The caller's fallback runs only if all fail. */
 function setIpfsImage(img, uriOrUrls, onFail) {
   if (!img) return false;
   const urls = Array.isArray(uriOrUrls) ? uriOrUrls.slice() : ipfsUrls(uriOrUrls);
   if (!urls.length) { if (onFail) onFail(); return false; }
-  let index = 0;
-  img.onerror = () => {
-    index += 1;
-    if (index < urls.length) img.src = urls[index];
-    else if (onFail) onFail();
-  };
-  img.src = urls[0];
+  if (urls.length === 1) {
+    img.onerror = () => { if (onFail) onFail(); };
+    img.src = urls[0];
+    return true;
+  }
+  let settled = false, failed = 0;
+  for (const url of urls) {
+    const probe = new Image();
+    probe.onload = () => {
+      if (settled) return;
+      settled = true;
+      img.onerror = null;
+      img.src = url;
+    };
+    probe.onerror = () => {
+      failed += 1;
+      if (!settled && failed >= urls.length && onFail) onFail();
+    };
+    probe.src = url;
+  }
   return true;
 }
 
@@ -1443,29 +1524,38 @@ function resolveTokenMetadata(tokenAddr, metadataURI) {
   const promise = (async () => {
     const urls = ipfsUrls(metadataURI);
     if (!urls.length) return null;
-    for (const url of urls) {
+    // Race gateways in parallel: a hung first gateway must not delay
+    // the logo/description when another gateway answers at once.
+    const attempt = async (url) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 12000);
       try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 6000);
         const res = await fetch(url, { signal: ctrl.signal });
-        clearTimeout(timer);
-        if (!res.ok) continue;
+        if (!res.ok) throw new Error("gateway HTTP " + res.status);
         const data = await res.json();
-        if (!data || typeof data !== "object") continue;
-        const imageUrls = ipfsUrls(data.image);
-        return {
-          name: typeof data.name === "string" ? data.name : null,
-          symbol: typeof data.symbol === "string" ? data.symbol : null,
-          description: typeof data.description === "string" ? data.description : null,
-          image: imageUrls.length ? imageUrls[0] : null,
-          imageUrls,
-          website: metaHttpUrl(data.website) || metaHttpUrl(data.external_url),
-          twitter: metaHttpUrl(data.twitter),
-          telegram: metaHttpUrl(data.telegram)
-        };
-      } catch (_) { /* try the next gateway */ }
+        if (!data || typeof data !== "object") throw new Error("bad metadata");
+        return data;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    let data;
+    try {
+      data = await Promise.any(urls.map(attempt));
+    } catch (_) {
+      return null;
     }
-    return null;
+    const imageUrls = ipfsUrls(data.image);
+    return {
+      name: typeof data.name === "string" ? data.name : null,
+      symbol: typeof data.symbol === "string" ? data.symbol : null,
+      description: typeof data.description === "string" ? data.description : null,
+      image: imageUrls.length ? imageUrls[0] : null,
+      imageUrls,
+      website: metaHttpUrl(data.website) || metaHttpUrl(data.external_url),
+      twitter: metaHttpUrl(data.twitter),
+      telegram: metaHttpUrl(data.telegram)
+    };
   })();
   tokenMetadataCache.set(key, promise);
   return promise;

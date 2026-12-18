@@ -250,16 +250,27 @@ const chartProviderCache = new Map(); // chainId -> Promise<provider|null>
 const seriesInflight = new Map();     // cache key -> Promise<series>
 
 function chartLogProvidersFor(chainId) {
+  // Every fallback RPC for the chain, not just the primary: in an
+  // in-app wallet browser the primary endpoint can hang or throw
+  // "Failed to fetch" while a fallback answers fine.
+  const urls = typeof rpcUrlsFor === "function" ? rpcUrlsFor(chainId) : [];
   const cfg = PADHAUS_CHAINS[chainId];
-  const urls = [];
-  if (cfg && cfg.rpcUrl) urls.push(cfg.rpcUrl);
+  if (cfg && cfg.rpcUrl && !urls.includes(cfg.rpcUrl)) urls.unshift(cfg.rpcUrl);
   for (const u of CHART_FALLBACK_RPCS[chainId] || []) {
     if (!urls.includes(u)) urls.push(u);
   }
-  return urls.map((u) => new ethers.JsonRpcProvider(u));
+  return urls.map((u) => new ethers.JsonRpcProvider(u, chainId, { staticNetwork: true }));
 }
 
-/* First RPC on this chain that actually serves eth_getLogs. */
+function chartWithTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error("RPC timeout")), ms))
+  ]);
+}
+
+/* First RPC on this chain that actually serves eth_getLogs. Each
+ * probe is time-boxed so a hung endpoint cannot stall the chart. */
 function chartProviderFor(chainId) {
   if (!chartProviderCache.has(chainId)) {
     chartProviderCache.set(chainId, (async () => {
@@ -267,8 +278,9 @@ function chartProviderFor(chainId) {
       if (!fAddr) return null;
       for (const p of chartLogProvidersFor(chainId)) {
         try {
-          const latest = await p.getBlockNumber();
-          await p.getLogs({ address: fAddr, fromBlock: latest, toBlock: latest });
+          const latest = await chartWithTimeout(p.getBlockNumber(), 6000);
+          await chartWithTimeout(
+            p.getLogs({ address: fAddr, fromBlock: latest, toBlock: latest }), 6000);
           return p;
         } catch (_) { /* this RPC cannot serve logs; try the next one */ }
       }

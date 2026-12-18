@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Token Details</title>
-<link rel="stylesheet" href="style.css?v=20261218e">
+<link rel="stylesheet" href="style.css?v=20261218f">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218e"></script>
-<script src="app.js?v=20261218e"></script>
-<script src="charts.js?v=20261207a"></script>
+<script src="chains.js?v=20261218f"></script>
+<script src="app.js?v=20261218f"></script>
+<script src="charts.js?v=20261218f"></script>
 </head>
 <body>
 <header>
@@ -115,16 +115,16 @@ let signer = null, account = null;
 let tokenCreator = null; // set by refresh() from the curve; the chart scan refines it
 let chartSpotPrice = null; // live spot price (native per token), set by refresh(); chart header fallback
 
+let tokenHasTrades = null; // set by refresh(); false skips the chart history scan
+
 async function refresh() {
-  const factory = getReadFactory();
-  const token = getReadToken(tokenAddr);
-  const [name, symbol, price, curve, bbBalance, cFees, mFees] = await Promise.all([
-    token.name(), token.symbol(), factory.spotPrice(tokenAddr), factory.getCurve(tokenAddr), factory.buybackBalance(tokenAddr),
-    factory.creatorFees(tokenAddr), factory.communityFees(tokenAddr)
-  ]);
+  const d = await loadTokenDetails(getActiveChainId(), tokenAddr, account);
+  const { name, symbol, price, curve } = d;
+  const bbBalance = d.buybackBalance, cFees = d.creatorFees, mFees = d.communityFees;
+  tokenHasTrades = curve.tokensSold > 0n || curve.realQuote > 0n || curve.graduated;
   document.getElementById("title").textContent = name + " ($" + symbol + ")";
   document.getElementById("addr").textContent = tokenAddr;
-  document.getElementById("price").textContent = fmt(price) + " " + nativeSymbol() + " / token";
+  document.getElementById("price").textContent = fmtPrice(Number(price) / 1e18) + " " + nativeSymbol() + " / token";
   chartSpotPrice = Number(price) / 1e18;
   document.getElementById("realQuote").textContent = fmt(curve.realQuote) + " " + nativeSymbol();
   document.getElementById("sold").textContent = fmt(curve.tokensSold) + " token";
@@ -149,8 +149,8 @@ async function refresh() {
   const cmBtn = document.getElementById("claimCommunityBtn");
   cmBtn.style.display = mFees > 0n && isCommunity ? "" : "none";
   cmBtn.textContent = "Claim community fees (" + fmt(mFees) + " " + nativeSymbol() + ")";
-  if (account) {
-    document.getElementById("myBal").textContent = fmt(await token.balanceOf(account)) + " token";
+  if (account && d.myBalance !== null) {
+    document.getElementById("myBal").textContent = fmt(d.myBalance) + " token";
   }
   // Logo, description and project links come from the token's
   // metadataURI (IPFS); the on-chain name/symbol above stay authoritative
@@ -183,17 +183,17 @@ async function fillCreatorProfile(creator) {
 }
 
 async function updateQuotes() {
-  const factory = getReadFactory();
   const b = document.getElementById("buyAmount").value;
   const s = document.getElementById("sellAmount").value;
   try {
-    if (b && Number(b) > 0) {
-      const [out, fee] = await factory.quoteBuy(tokenAddr, ethers.parseEther(b));
-      document.getElementById("buyQuote").textContent = "Estimated receive: " + fmt(out) + " token (fee " + fmt(fee) + " " + nativeSymbol() + ")";
+    const q = await loadTokenQuotes(getActiveChainId(), tokenAddr,
+      b && Number(b) > 0 ? ethers.parseEther(b) : null,
+      s && Number(s) > 0 ? ethers.parseEther(s) : null);
+    if (q.buy) {
+      document.getElementById("buyQuote").textContent = "Estimated receive: " + fmt(q.buy[0]) + " token (fee " + fmt(q.buy[1]) + " " + nativeSymbol() + ")";
     }
-    if (s && Number(s) > 0) {
-      const [net, fee] = await factory.quoteSell(tokenAddr, ethers.parseEther(s));
-      document.getElementById("sellQuote").textContent = "Estimated receive: " + fmt(net) + " " + nativeSymbol() + " (fee " + fmt(fee) + " " + nativeSymbol() + ")";
+    if (q.sell) {
+      document.getElementById("sellQuote").textContent = "Estimated receive: " + fmt(q.sell[0]) + " " + nativeSymbol() + " (fee " + fmt(q.sell[1]) + " " + nativeSymbol() + ")";
     }
   } catch (_) { /* ignore while input is invalid */ }
 }
@@ -210,8 +210,25 @@ async function updateQuotes() {
   await loadDeployment();
   if (deploymentNotice(document.getElementById("notice"))) return;
   if (!tokenAddr) { banner(document.getElementById("notice"), "Missing ?address= parameter.", true); return; }
-  await refresh();
-  loadChart();
+  document.getElementById("addr").textContent = tokenAddr;
+  // Stats and chart load in parallel: a slow history scan must never
+  // hold the name, logo and price hostage, and a failed stats read
+  // must not stop the chart (or leave either stuck on a placeholder).
+  const statsDone = refresh().catch(() => {
+    banner(document.getElementById("notice"),
+      "Could not load this token right now. Check your connection and refresh.", true);
+  });
+  const chartDone = (async () => {
+    await Promise.race([statsDone, new Promise((r) => setTimeout(r, 4000))]);
+    if (tokenHasTrades === false) {
+      // Nothing sold from the curve yet: there is no history to scan.
+      chartSeries = { points: [], launchPrice: chartSpotPrice, graduated: false, poolIncluded: false };
+      renderChart();
+      return;
+    }
+    await loadChart();
+  })();
+  await Promise.allSettled([statsDone, chartDone]);
   // When the native-coin USD prices land, redraw the chart area so
   // the volume windows and bars switch from the native fallback to
   // USD. A failed fetch just leaves the native figures in place.
@@ -472,7 +489,16 @@ async function loadChart() {
   }
   if (!chartSeries) area.innerHTML = '<p class="muted" id="chartMsg">Loading price history...</p>';
   try {
-    const series = await fetchTokenSeries(getActiveChainId(), tokenAddr);
+    const series = await Promise.race([
+      fetchTokenSeries(getActiveChainId(), tokenAddr),
+      new Promise((resolve) => setTimeout(
+        () => resolve({ state: "timeout", points: [] }), 20000))
+    ]);
+    if (series.state === "timeout") {
+      area.innerHTML = '<p class="muted">Price history is taking too long to load. ' +
+        '<button type="button" class="secondary" onclick="loadChart()">Retry chart</button></p>';
+      return;
+    }
     if (series.state === "unavailable") {
       area.innerHTML = '<p class="muted">Price chart is not available on this network yet.</p>';
       return;
