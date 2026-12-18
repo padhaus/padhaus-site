@@ -132,6 +132,7 @@ let tokenHasTrades = null; // set by refresh(); false skips the chart history sc
 let tradeInFlight = false; // one write at a time; refresh() must respect this lock
 let buybackBalanceWei = 0n;
 let myBalanceWei = null;
+let tokenGraduated = false; // set by refresh(); curve buy/sell revert once true, so the UI locks them
 
 function updateBonding(curve, threshold) {
   const sym = nativeSymbol();
@@ -165,6 +166,13 @@ async function refresh() {
   const { name, symbol, price, curve } = d;
   const bbBalance = d.buybackBalance, cFees = d.creatorFees, mFees = d.communityFees;
   tokenHasTrades = curve.tokensSold > 0n || curve.realQuote > 0n || curve.graduated;
+  tokenGraduated = !!curve.graduated;
+  if (tokenGraduated) {
+    document.getElementById("buyBtn").disabled = true;
+    document.getElementById("sellBtn").disabled = true;
+    document.getElementById("buyQuote").textContent = "Graduated: trade this token on its DEX pool.";
+    document.getElementById("sellQuote").textContent = "Graduated: trade this token on its DEX pool.";
+  }
   document.getElementById("title").textContent = name + " ($" + symbol + ")";
   document.getElementById("addr").textContent = tokenAddr;
   document.getElementById("infoToken").textContent = shortAddress(tokenAddr);
@@ -241,6 +249,7 @@ async function fillCreatorProfile(creator) {
 let quoteSeq = 0;
 async function updateQuotes() {
   const seq = ++quoteSeq;
+  if (tokenGraduated) return; // quoteBuy/quoteSell still answer post-graduation, but curve trades revert
   const b = document.getElementById("buyAmount").value.trim();
   const s = document.getElementById("sellAmount").value.trim();
   const parseAmt = (v) => { try { const w = ethers.parseEther(v); return w > 0n ? w : null; } catch (_) { return null; } };
@@ -354,6 +363,8 @@ const TRADE_BTN_IDS = ["buyBtn", "sellBtn", "buybackBtn", "claimCreatorBtn", "cl
 function setTradeButtonsEnabled(enabled) {
   for (const id of TRADE_BTN_IDS) {
     const el = document.getElementById(id);
+    // Curve buy/sell stay locked after graduation (the factory reverts
+    // them); buyback, claims and collect remain available.
     if (el) el.disabled = !enabled || (typeof tokenGraduated !== "undefined" && tokenGraduated && (id === "buyBtn" || id === "sellBtn")) || (id === "buybackBtn" && buybackBalanceWei === 0n);
   }
 }
