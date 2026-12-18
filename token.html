@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Token Details</title>
-<link rel="stylesheet" href="style.css?v=20261218f">
+<link rel="stylesheet" href="style.css?v=20261218g">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218f"></script>
-<script src="app.js?v=20261218f"></script>
-<script src="charts.js?v=20261218f"></script>
+<script src="chains.js?v=20261218g"></script>
+<script src="app.js?v=20261218g"></script>
+<script src="charts.js?v=20261218g"></script>
 </head>
 <body>
 <header>
@@ -73,6 +73,11 @@
       </div>
     </div>
     <p class="muted" id="chartNote"></p>
+    <div class="bonding-box" id="bondingBox">
+      <div class="bonding-head"><span>Bonding progress</span><strong id="bondingPct">—</strong></div>
+      <div class="progress bonding-progress" role="progressbar" aria-label="Bonding progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bondingBarWrap"><span class="progress-fill" id="bondingBar" style="width:0%"></span></div>
+      <div class="bonding-meta"><span id="bondingCollected">Collected: —</span><span id="bondingRemaining">Remaining to graduation: —</span></div>
+    </div>
     <div id="chartArea"><p class="muted" id="chartMsg">Loading price history...</p></div>
     <div class="vol-windows" id="volWindows" style="display:none">
       <div class="vol-window"><span class="vol-window-label">5m volume</span><span class="vol-window-value" id="vol5m">—</span></div>
@@ -117,6 +122,33 @@ let chartSpotPrice = null; // live spot price (native per token), set by refresh
 
 let tokenHasTrades = null; // set by refresh(); false skips the chart history scan
 
+function updateBonding(curve, threshold) {
+  const sym = nativeSymbol();
+  const pctEl = document.getElementById("bondingPct");
+  const bar = document.getElementById("bondingBar");
+  const wrap = document.getElementById("bondingBarWrap");
+  const colEl = document.getElementById("bondingCollected");
+  const remEl = document.getElementById("bondingRemaining");
+  if (!pctEl || !bar) return;
+  let pct = 0;
+  if (curve.graduated) pct = 100;
+  else if (threshold && threshold > 0n) {
+    pct = Number((curve.realQuote * 10000n) / threshold) / 100;
+    pct = Math.min(100, Math.max(0, pct));
+  }
+  pctEl.textContent = pct.toFixed(2) + "%" + (curve.graduated ? " · Graduated" : "");
+  bar.style.width = pct + "%";
+  if (wrap) wrap.setAttribute("aria-valuenow", pct.toFixed(2));
+  if (threshold && threshold > 0n) {
+    const remaining = curve.graduated ? 0n : (threshold > curve.realQuote ? threshold - curve.realQuote : 0n);
+    colEl.textContent = "Collected: " + fmt(curve.realQuote) + " / " + fmt(threshold) + " " + sym;
+    remEl.textContent = curve.graduated ? "Graduated to DEX pool" : "Remaining to graduation: " + fmt(remaining) + " " + sym;
+  } else {
+    colEl.textContent = "Collected: " + fmt(curve.realQuote) + " " + sym;
+    remEl.textContent = "Graduation threshold unavailable";
+  }
+}
+
 async function refresh() {
   const d = await loadTokenDetails(getActiveChainId(), tokenAddr, account);
   const { name, symbol, price, curve } = d;
@@ -127,6 +159,7 @@ async function refresh() {
   document.getElementById("price").textContent = fmtPrice(Number(price) / 1e18) + " " + nativeSymbol() + " / token";
   chartSpotPrice = Number(price) / 1e18;
   document.getElementById("realQuote").textContent = fmt(curve.realQuote) + " " + nativeSymbol();
+  updateBonding(curve, d.graduationThreshold);
   document.getElementById("sold").textContent = fmt(curve.tokensSold) + " token";
   document.getElementById("grad").textContent = curve.graduated ? "Graduated (curve stopped)" : "On bonding curve";
   document.getElementById("creator").textContent = curve.creator;
@@ -411,11 +444,10 @@ function renderChart() {
   } else {
     changeEl.textContent = "";
   }
-  if (!pts.length) {
-    area.innerHTML = '<p class="muted">No trades yet. The chart appears with the first trade.</p>';
-  } else {
-    area.innerHTML = mainChartSvg(chartSeries, chartRange, nowSec, chartAccent(), usdRateForChain(getActiveChainId()));
-  }
+  const svg = mainChartSvg(
+    pts.length ? chartSeries : { ...chartSeries, launchPrice: chartSeries.launchPrice || chartSpotPrice },
+    chartRange, nowSec, chartAccent(), usdRateForChain(getActiveChainId()));
+  area.innerHTML = svg || '<p class="muted">No trades yet. The chart appears with the first trade.</p>';
   // Volume windows from the same trade history, displayed in USD
   // (fmtVolume falls back to the native amount when no fresh
   // native-coin price is available).
@@ -495,7 +527,8 @@ async function loadChart() {
         () => resolve({ state: "timeout", points: [] }), 20000))
     ]);
     if (series.state === "timeout") {
-      area.innerHTML = '<p class="muted">Price history is taking too long to load. ' +
+      if (chartSpotPrice) { chartSeries = { points: [], launchPrice: chartSpotPrice, graduated: false, poolIncluded: false }; renderChart(); }
+      else area.innerHTML = '<p class="muted">Price history is taking too long to load. ' +
         '<button type="button" class="secondary" onclick="loadChart()">Retry chart</button></p>';
       return;
     }
@@ -504,7 +537,8 @@ async function loadChart() {
       return;
     }
     if (series.state !== "ok") {
-      area.innerHTML = '<p class="muted">Could not load price history right now.</p>';
+      if (chartSpotPrice) { chartSeries = { points: [], launchPrice: chartSpotPrice, graduated: false, poolIncluded: false }; renderChart(); }
+      else area.innerHTML = '<p class="muted">Could not load price history right now.</p>';
       return;
     }
     chartSeries = series;

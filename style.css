@@ -617,3 +617,11 @@ html[data-chain="8453"] .trending-card,
 html[data-chain="8453"] .segmented,
 html[data-chain="8453"] .view-toggle{background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
 html[data-chain="8453"] .chain-dropdown-menu{background:color-mix(in srgb,var(--accent) 13%,var(--surface))}
+
+/* Bonding progress on token page: always visible above chart. */
+.bonding-box{border:2px solid var(--border-strong);padding:.9rem 1rem;margin:.8rem 0;background:var(--surface-2)}
+.bonding-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;text-transform:uppercase;letter-spacing:.05em;font-weight:850}
+.bonding-head strong{font-size:clamp(1.4rem,4vw,2rem);color:var(--accent)}
+.bonding-progress{height:18px;margin:.55rem 0}
+.bonding-progress .progress-fill{display:block;min-width:0;transition:width .4s ease}
+.bonding-meta{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;color:var(--muted);font-weight:700}

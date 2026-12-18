@@ -380,7 +380,8 @@ async function loadTokenDetails(chainId, tokenAddr, account) {
     { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("getCurve", [tokenAddr]) },
     { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("buybackBalance", [tokenAddr]) },
     { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("creatorFees", [tokenAddr]) },
-    { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("communityFees", [tokenAddr]) }
+    { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("communityFees", [tokenAddr]) },
+    { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("graduationThreshold", []) }
   ];
   if (account) {
     calls.push({ to: tokenAddr, data: ERC20_IFACE.encodeFunctionData("balanceOf", [account]) });
@@ -397,7 +398,8 @@ async function loadTokenDetails(chainId, tokenAddr, account) {
         buybackBalance: FACTORY_IFACE.decodeFunctionResult("buybackBalance", r[4])[0],
         creatorFees: FACTORY_IFACE.decodeFunctionResult("creatorFees", r[5])[0],
         communityFees: FACTORY_IFACE.decodeFunctionResult("communityFees", r[6])[0],
-        myBalance: account ? ERC20_IFACE.decodeFunctionResult("balanceOf", r[7])[0] : null,
+        graduationThreshold: FACTORY_IFACE.decodeFunctionResult("graduationThreshold", r[7])[0],
+        myBalance: account ? ERC20_IFACE.decodeFunctionResult("balanceOf", r[8])[0] : null,
         rpcUrl: url
       };
     } catch (e) {
