@@ -625,3 +625,20 @@ html[data-chain="8453"] .chain-dropdown-menu{background:color-mix(in srgb,var(--
 .bonding-progress{height:18px;margin:.55rem 0}
 .bonding-progress .progress-fill{display:block;min-width:0;transition:width .4s ease}
 .bonding-meta{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;color:var(--muted);font-weight:700}
+
+/* Chart dominant, bonding compact (Ahmad 2026-12-18). */
+.token-chart{padding:1rem}
+#chartNote{font-size:.82rem;margin:.25rem 0 .5rem}
+.main-chart .axis-label{font-size:17px}
+.bonding-box{padding:.45rem .65rem;margin:.45rem 0 .6rem;border-width:1px}
+.bonding-head{font-size:.78rem;letter-spacing:.04em}
+.bonding-head strong{font-size:1rem}
+.bonding-progress{height:8px;margin:.32rem 0}
+.bonding-meta{font-size:.78rem;gap:.35rem 1rem}
+@media(max-width:760px){
+  .token-chart{padding:.75rem}
+  #chartNote{display:none}
+  .chart-price{font-size:2rem}
+  .bonding-meta{flex-wrap:nowrap}
+  .bonding-meta span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}

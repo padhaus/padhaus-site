@@ -791,7 +791,7 @@ function mainChartSvg(series, rangeKey, nowSec, accent, usdRate) {
     const range0 = CHART_RANGES[rangeKey] || CHART_RANGES["24h"];
     const to0 = nowSec;
     const from0 = rangeKey === "all" ? to0 - 3600 : to0 - range0.seconds;
-    const W0 = 720, priceH0 = 190, volH0 = 46, gap0 = 10, padT0 = 16, padB0 = 20;
+    const W0 = 720, priceH0 = 440, volH0 = 64, gap0 = 12, padT0 = 20, padB0 = 24;
     const H0 = padT0 + priceH0 + gap0 + volH0 + padB0;
     const y0 = padT0 + priceH0 / 2;
     let s0 = '<svg class="price-chart main-chart" viewBox="0 0 ' + W0 + " " + H0 + '" role="img" aria-label="Price chart, no trades yet">';
@@ -806,7 +806,7 @@ function mainChartSvg(series, rangeKey, nowSec, accent, usdRate) {
     s0 += '<line x1="0" y1="' + y0 + '" x2="' + W0 + '" y2="' + y0 + '" stroke="' + accent + '" stroke-width="2.5" stroke-dasharray="7 5"/>';
     s0 += '<circle cx="' + (W0 - 6) + '" cy="' + y0 + '" r="4" fill="' + accent + '"/>';
     s0 += '<text class="axis-label" x="2" y="12">' + fmtChartPrice(price) + "</text>";
-    s0 += '<text class="axis-label" x="' + (W0 / 2) + '" y="' + (y0 - 14) + '" text-anchor="middle" font-size="24">No trades yet — baseline at launch price</text>';
+    s0 += '<text class="axis-label" x="' + (W0 / 2) + '" y="' + (y0 - 14) + '" text-anchor="middle" font-size="30">No trades yet — baseline at launch price</text>';
     s0 += '<text class="axis-label" x="2" y="' + (H0 - 5) + '">' + chartTimeLabel(from0, rangeKey) + "</text>";
     s0 += '<text class="axis-label" x="' + (W0 - 2) + '" y="' + (H0 - 5) + '" text-anchor="end">' + chartTimeLabel(to0, rangeKey) + "</text>";
     s0 += '<text class="axis-label" x="' + (W0 - 2) + '" y="' + (padT0 + priceH0 + gap0 - 3) + '" text-anchor="end">Volume</text>';
@@ -826,7 +826,7 @@ function mainChartSvg(series, rangeKey, nowSec, accent, usdRate) {
   const buckets = bucketizeCalc(pts, series.launchPrice, from, to, range.buckets);
   const volScale = (usdRate && isFinite(usdRate) && usdRate > 0) ? usdRate : 1;
   for (const b of buckets) b.vol *= volScale;
-  const W = 720, priceH = 190, volH = 46, gap = 10, padT = 16, padB = 20;
+  const W = 720, priceH = 440, volH = 64, gap = 12, padT = 20, padB = 24;
   const H = padT + priceH + gap + volH + padB;
   const iw = W;
   let min = Infinity, max = -Infinity, maxVol = 0;
