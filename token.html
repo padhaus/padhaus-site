@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Token Details</title>
-<link rel="stylesheet" href="style.css?v=20261218i">
+<link rel="stylesheet" href="style.css?v=20261218j">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218i"></script>
-<script src="app.js?v=20261218i"></script>
-<script src="charts.js?v=20261218i"></script>
+<script src="chains.js?v=20261218j"></script>
+<script src="app.js?v=20261218j"></script>
+<script src="charts.js?v=20261218j"></script>
 </head>
 <body>
 <header>
@@ -73,25 +73,27 @@
       </div>
     </div>
     <p class="muted" id="chartNote"></p>
-    <div class="bonding-box" id="bondingBox">
-      <div class="bonding-head"><span>Bonding progress</span><strong id="bondingPct">—</strong></div>
-      <div class="progress bonding-progress" role="progressbar" aria-label="Bonding progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bondingBarWrap"><span class="progress-fill" id="bondingBar" style="width:0%"></span></div>
-      <div class="bonding-meta"><span id="bondingCollected">Collected: —</span><span id="bondingRemaining">Remaining to graduation: —</span></div>
-    </div>
     <div id="chartArea"><p class="muted" id="chartMsg">Loading price history...</p></div>
     <div class="bonding-box" id="bondingBox">
       <div class="bonding-head"><span>Curve</span><strong id="bondingPct">—</strong></div>
       <div class="progress bonding-progress" role="progressbar" aria-label="Curve" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bondingBarWrap"><span class="progress-fill" id="bondingBar" style="width:0%"></span></div>
       <div class="bonding-meta"><span id="bondingCollected">Collected: —</span><span id="bondingRemaining">Remaining to graduation: —</span></div>
     </div>
-    <div class="vol-windows" id="volWindows" style="display:none">
+  </div>
+    <div class="vol-windows" id="volWindows">
       <div class="vol-window"><span class="vol-window-label">5m volume</span><span class="vol-window-value" id="vol5m">—</span></div>
       <div class="vol-window"><span class="vol-window-label">1h volume</span><span class="vol-window-value" id="vol1h">—</span></div>
       <div class="vol-window"><span class="vol-window-label">6h volume</span><span class="vol-window-value" id="vol6h">—</span></div>
       <div class="vol-window"><span class="vol-window-label">24h volume</span><span class="vol-window-value" id="vol24h">—</span></div>
     </div>
-    <div id="tradesSection" style="display:none">
-      <h3>Recent trades</h3>
+  <div class="token-info-row">
+    <div><span>Token</span><strong id="infoToken" class="mono">—</strong></div>
+    <div><span>Curve</span><strong id="infoCurve" class="mono">—</strong></div>
+    <div><span>Launched</span><strong id="infoLaunched">—</strong></div>
+  </div>
+  <h3 class="about-head">About</h3>
+    <div id="tradesSection">
+      <h3>Trades</h3><p class="muted" id="tradesEmpty">No trades yet.</p>
       <div class="trades-scroll">
         <table>
           <thead><tr><th>Time</th><th>Type</th><th>Trader</th><th>Amount</th><th>Tokens</th><th>Price</th></tr></thead>
@@ -99,7 +101,7 @@
         </table>
       </div>
     </div>
-  </div>
+  <div class="sticky-trade"><span id="stickySymbol">Token</span><button type="button" onclick="document.getElementById('sellAmount').scrollIntoView({behavior:'smooth',block:'center'})">Sell</button><button type="button" class="sticky-buy" onclick="document.getElementById('buyAmount').scrollIntoView({behavior:'smooth',block:'center'})">Buy</button></div>
   <div class="grid trade-grid">
     <div class="card">
       <h3>Buy</h3>
@@ -161,6 +163,9 @@ async function refresh() {
   tokenHasTrades = curve.tokensSold > 0n || curve.realQuote > 0n || curve.graduated;
   document.getElementById("title").textContent = name + " ($" + symbol + ")";
   document.getElementById("addr").textContent = tokenAddr;
+  document.getElementById("infoToken").textContent = shortAddress(tokenAddr);
+  document.getElementById("infoCurve").textContent = shortAddress(factoryAddressFor(getActiveChainId()));
+  document.getElementById("stickySymbol").textContent = "$" + symbol;
   document.getElementById("price").textContent = fmtPrice(Number(price) / 1e18) + " " + nativeSymbol() + " / token";
   chartSpotPrice = Number(price) / 1e18;
   document.getElementById("realQuote").textContent = fmt(curve.realQuote) + " " + nativeSymbol();
@@ -249,6 +254,9 @@ async function updateQuotes() {
   if (deploymentNotice(document.getElementById("notice"))) return;
   if (!tokenAddr) { banner(document.getElementById("notice"), "Missing ?address= parameter.", true); return; }
   document.getElementById("addr").textContent = tokenAddr;
+  document.getElementById("infoToken").textContent = shortAddress(tokenAddr);
+  document.getElementById("infoCurve").textContent = shortAddress(factoryAddressFor(getActiveChainId()));
+  document.getElementById("stickySymbol").textContent = "$" + symbol;
   // Stats and chart load in parallel: a slow history scan must never
   // hold the name, logo and price hostage, and a failed stats read
   // must not stop the chart (or leave either stuck on a placeholder).
@@ -466,7 +474,9 @@ function renderChart() {
   }
   renderTrades(pts, tokenCreator);
   const section = document.getElementById("tradesSection");
-  if (section) section.style.display = pts.length ? "" : "none";
+  if (section) section.style.display = "";
+  const te=document.getElementById("tradesEmpty"); if(te) te.style.display=pts.length?"none":"";
+  const il=document.getElementById("infoLaunched"); if(il && chartSeries.createdAt) il.textContent=new Date(chartSeries.createdAt*1000).toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
 }
 
 function renderTrades(points, creator) {

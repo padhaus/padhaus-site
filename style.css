@@ -647,3 +647,32 @@ html[data-chain="8453"] .chain-dropdown-menu{background:color-mix(in srgb,var(--
 .bonding-head{text-transform:none;letter-spacing:0;font-weight:700;color:var(--muted)}
 .bonding-head strong{color:var(--muted);font-weight:700}
 .bonding-progress{height:5px;margin:.35rem 0}
+
+/* Token page order like reference proportions, PadHaus styling. */
+.token-main{display:flex!important;flex-direction:column;max-width:1020px;margin:0 auto}
+.token-main>#notice{order:0}.token-main>.card-head{order:1}
+.token-chart{order:2}.token-stats{order:3}
+#volWindows{order:4}.token-info-row{order:5}
+.about-head{order:6}.token-main>#description{order:7}.token-main>#links{order:8}
+#tradesSection{order:9}.trade-grid{order:10}.token-main>#status{order:11}
+.token-stats table{display:grid;grid-template-columns:repeat(3,1fr);gap:.9rem 1rem;width:100%}
+.token-stats tbody{display:contents}
+.token-stats tr{display:block;border:0}
+.token-stats th,.token-stats td{display:block;padding:0;border:0;text-align:left!important}
+.token-stats td{font-size:1.05rem;overflow-wrap:anywhere}
+.vol-windows{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;padding:.9rem 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.token-info-row{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;padding:.9rem 0;border-bottom:1px solid var(--border)}
+.token-info-row span{display:block;color:var(--muted);font-size:.82rem}
+.token-info-row strong{display:block;margin-top:.2rem;overflow-wrap:anywhere}
+.about-head{margin:1.1rem 0 .3rem}
+#tradesSection{margin-top:1.2rem}
+.sticky-trade{display:none}
+@media(max-width:760px){
+  .token-stats table{grid-template-columns:repeat(2,1fr)}
+  .vol-windows{grid-template-columns:repeat(4,1fr);gap:.5rem}
+  .token-info-row{gap:.6rem}
+  .sticky-trade{display:flex;position:sticky;bottom:.6rem;z-index:50;align-items:center;gap:.6rem;padding:.6rem .7rem;background:var(--surface);border:2px solid var(--border-strong);box-shadow:4px 4px 0 var(--copper)}
+  .sticky-trade span{flex:1;font-weight:900}
+  .sticky-trade button{padding:.65rem 1.1rem}
+  .sticky-trade .sticky-buy{background:var(--accent);color:var(--on-accent,#111)}
+}
