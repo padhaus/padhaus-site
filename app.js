@@ -34,15 +34,23 @@ function officialProfileForUsername(username) {
     ? { ...OFFICIAL_PADHAUS_PROFILE }
     : null;
 }
+function normalizedBrandText(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
 function mergeOfficialProfile(address, profile) {
   const preset = officialProfileForAddress(address || (profile && profile.address));
-  if (!preset) return profile || null;
-  if (!profile) return preset;
-  const merged = { ...preset, ...profile };
-  for (const key of ["username", "displayName", "bio", "xHandle", "website", "avatar", "cover"]) {
-    if (!merged[key]) merged[key] = preset[key];
-  }
-  return merged;
+  if (preset) return preset;
+  if (!profile) return null;
+  const expected = String(address || profile.address || "").toLowerCase();
+  if (!expected || String(profile.address || "").toLowerCase() !== expected) return null;
+  // Defense in depth against impersonation: the API reserves the
+  // PadHaus identity, and the site also refuses to render it for any
+  // wallet other than the official deployer above.
+  if (normalizedBrandText(profile.username).includes("padhaus")) return null;
+  const safe = { ...profile };
+  if (normalizedBrandText(safe.displayName).includes("padhaus")) safe.displayName = "";
+  if (normalizedBrandText(safe.xHandle).includes("padhaus")) safe.xHandle = "";
+  return safe;
 }
 
 const FACTORY_ABI = [
@@ -2050,6 +2058,8 @@ async function fetchProfileByAddress(address) {
 }
 
 async function fetchProfileByUsername(username) {
+  const official = officialProfileForUsername(username);
+  if (official) return { profile: official, serviceDown: false };
   try {
     const res = await fetchJsonWithTimeout(PADHAUS_PROFILE_API + "?username=" + encodeURIComponent(username));
     if (res.status === 404) return { profile: officialProfileForUsername(username), serviceDown: false };
