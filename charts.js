@@ -213,13 +213,19 @@ function volumeWindowsCalc(points, nowSec) {
 function bucketizeCalc(points, launchPrice, fromTs, toTs, n) {
   const width = (toTs - fromTs) / n;
   const buckets = [];
-  for (let i = 0; i < n; i++) buckets.push({ t0: fromTs + i * width, close: null, vol: 0 });
+  for (let i = 0; i < n; i++) buckets.push({ t0: fromTs + i * width, open: null, high: null, low: null, close: null, vol: 0 });
   let last = launchPrice || null;
   let pi = 0;
   const sorted = points || [];
   for (let i = 0; i < n; i++) {
     const end = fromTs + (i + 1) * width;
+    buckets[i].open = last;
     while (pi < sorted.length && sorted[pi].ts < end) {
+      if (sorted[pi].ts >= fromTs) {
+        if (buckets[i].open === null) buckets[i].open = sorted[pi].price;
+        buckets[i].high = buckets[i].high === null ? sorted[pi].price : Math.max(buckets[i].high, sorted[pi].price);
+        buckets[i].low = buckets[i].low === null ? sorted[pi].price : Math.min(buckets[i].low, sorted[pi].price);
+      }
       last = sorted[pi].price;
       // Trades before the window set the carried-in close but are
       // NOT volume of the first bucket.
@@ -229,6 +235,11 @@ function bucketizeCalc(points, launchPrice, fromTs, toTs, n) {
     // Trades exactly at toTs belong to the last bucket.
     if (i === n - 1) {
       while (pi < sorted.length && sorted[pi].ts <= toTs) {
+        if (sorted[pi].ts >= fromTs) {
+          if (buckets[i].open === null) buckets[i].open = sorted[pi].price;
+          buckets[i].high = buckets[i].high === null ? sorted[pi].price : Math.max(buckets[i].high, sorted[pi].price);
+          buckets[i].low = buckets[i].low === null ? sorted[pi].price : Math.min(buckets[i].low, sorted[pi].price);
+        }
         last = sorted[pi].price;
         if (sorted[pi].ts >= fromTs) buckets[i].vol += sorted[pi].vol || 0;
         pi++;
@@ -831,7 +842,7 @@ function mainChartSvg(series, rangeKey, nowSec, accent, usdRate) {
   const iw = W;
   let min = Infinity, max = -Infinity, maxVol = 0;
   for (const b of buckets) {
-    if (b.close !== null) { if (b.close < min) min = b.close; if (b.close > max) max = b.close; }
+    if (b.close !== null) { const lo=b.low!==null?b.low:b.close, hi=b.high!==null?b.high:b.close; if (lo < min) min = lo; if (hi > max) max = hi; }
     if (b.vol > maxVol) maxVol = b.vol;
   }
   if (!isFinite(min)) return "";
@@ -868,9 +879,26 @@ function mainChartSvg(series, rangeKey, nowSec, accent, usdRate) {
     const line = ptsXY.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
     const baseY = (padT + priceH).toFixed(1);
     s += '<polygon points="' + ptsXY[0][0].toFixed(1) + "," + baseY + " " + line + " " + ptsXY[ptsXY.length - 1][0].toFixed(1) + "," + baseY + '" fill="url(#chartFill)"/>';
-    s += '<polyline points="' + line + '" fill="none" stroke="' + accent + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    s += '<polyline points="' + line + '" fill="none" stroke="' + accent + '" stroke-width="1.2" opacity="0.35" stroke-linejoin="round" stroke-linecap="round"/>';
     const last = ptsXY[ptsXY.length - 1];
     s += '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="3.2" fill="' + accent + '"/>';
+  }
+  // Candles (OHLC per bucket) dominate, like a terminal chart.
+  for (let i = 0; i < buckets.length; i++) {
+    const b = buckets[i];
+    if (b.high === null || b.close === null) continue;
+    const open = b.open !== null ? b.open : b.close;
+    const up = b.close >= open;
+    const col = up ? PRICE_UP : PRICE_DOWN;
+    const cx = (i + 0.5) * bw;
+    const cw = Math.max(2, bw * 0.62);
+    s += '<line x1="' + cx.toFixed(1) + '" y1="' + Y(b.high).toFixed(1) + '" x2="' + cx.toFixed(1) + '" y2="' + Y(b.low).toFixed(1) + '" stroke="' + col + '" stroke-width="1.6"/>';
+    const yTop = Y(Math.max(open, b.close)), yBot = Y(Math.min(open, b.close));
+    s += '<rect x="' + (cx - cw/2).toFixed(1) + '" y="' + yTop.toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + Math.max(2, yBot - yTop).toFixed(1) + '" fill="' + col + '"/>';
+  }
+  for (let i = 1; i <= 3; i++) {
+    const gy = (padT + (priceH * i) / 4).toFixed(1);
+    s += '<line x1="0" y1="' + gy + '" x2="' + W + '" y2="' + gy + '" stroke="currentColor" opacity="0.10"/>';
   }
   // Axis labels: price extremes (top-left / under the price area) and
   // the window's time bounds.

@@ -642,3 +642,8 @@ html[data-chain="8453"] .chain-dropdown-menu{background:color-mix(in srgb,var(--
   .bonding-meta{flex-wrap:nowrap}
   .bonding-meta span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+/* Curve strip under chart, thin like reference proportions. */
+.bonding-box{border:0;background:transparent;padding:.5rem 0 .2rem;margin:.4rem 0 0}
+.bonding-head{text-transform:none;letter-spacing:0;font-weight:700;color:var(--muted)}
+.bonding-head strong{color:var(--muted);font-weight:700}
+.bonding-progress{height:5px;margin:.35rem 0}
