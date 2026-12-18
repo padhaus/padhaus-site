@@ -58,6 +58,7 @@ const FACTORY_ABI = [
   "function buybackBalance(address) view returns (uint256)",
   "function executeBuyback(address token)",
   "function claimCommunityFees(address token)",
+  "function collectPostGradFees(address token)",
   "function graduationThreshold() view returns (uint256)",
   "function totalSupply() view returns (uint256)",
   "function createToken(string name_, string symbol_, string metadataURI, uint256 feeBps_, uint256 buybackBps_, uint256 communityBps_, address communityWallet_) payable returns (address)",

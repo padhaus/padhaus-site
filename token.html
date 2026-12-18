@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Token Details</title>
-<link rel="stylesheet" href="style.css?v=20261218o">
+<link rel="stylesheet" href="style.css?v=20261219a">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218o"></script>
-<script src="app.js?v=20261218o"></script>
-<script src="charts.js?v=20261218o"></script>
+<script src="chains.js?v=20261219a"></script>
+<script src="app.js?v=20261219a"></script>
+<script src="charts.js?v=20261219a"></script>
 </head>
 <body>
 <header>
@@ -56,6 +56,7 @@
     </table>
     <p><button id="connect" class="secondary">Connect Wallet</button> <button id="disconnect" class="secondary" style="display:none">Disconnect</button> <span id="acct" class="muted"></span></p>
     <p><button id="buybackBtn" style="display:none" disabled>Execute buyback</button> <span class="muted">Spends the accrued buyback balance to buy this token and burn it. Anyone can trigger it.</span></p>
+    <p><button id="collectPostGradBtn" style="display:none">Collect post-graduation fees</button> <span class="muted" id="collectPostGradNote" style="display:none">Moves DEX pool fees into creator, buyback, community and platform balances. Anyone can trigger it.</span></p>
     <p><button id="claimCreatorBtn" style="display:none">Claim creator fees</button> <button id="claimCommunityBtn" class="secondary" style="display:none">Claim community fees</button> <span class="muted">Trade fees accrue to the creator and the community wallet on every trade and can be claimed at any time.</span></p>
   </div>
   <div class="card token-chart">
@@ -186,6 +187,10 @@ async function refresh() {
   document.getElementById("communityFees").textContent = fmt(mFees) + " " + nativeSymbol();
   const isCreator = !!(account && curve.creator && account.toLowerCase() === String(curve.creator).toLowerCase());
   const isCommunity = !!(account && Number(curve.communityBps) > 0 && curve.communityWallet && account.toLowerCase() === String(curve.communityWallet).toLowerCase());
+  const collectBtn = document.getElementById("collectPostGradBtn");
+  collectBtn.style.display = curve.graduated ? "" : "none";
+  collectBtn.disabled = !account;
+  document.getElementById("collectPostGradNote").style.display = curve.graduated ? "" : "none";
   const ccBtn = document.getElementById("claimCreatorBtn");
   ccBtn.style.display = cFees > 0n && isCreator ? "" : "none";
   ccBtn.textContent = "Claim creator fees (" + fmt(cFees) + " " + nativeSymbol() + ")";
@@ -310,6 +315,7 @@ window.addEventListener("padhaus:disconnected", () => {
   document.getElementById("buyBtn").disabled = true;
   document.getElementById("sellBtn").disabled = true;
   document.getElementById("buybackBtn").disabled = true;
+  document.getElementById("collectPostGradBtn").disabled = true;
   document.getElementById("claimCreatorBtn").style.display = "none";
   document.getElementById("claimCommunityBtn").style.display = "none";
   document.getElementById("myBal").textContent = "— (connect wallet)";
@@ -325,7 +331,7 @@ document.getElementById("sellAmount").oninput = updateQuotes;
  * over the public RPCs as fallback, and a failed page refresh after
  * success can never overwrite the success status with "Failed". */
 let tradeInFlight = false;
-const TRADE_BTN_IDS = ["buyBtn", "sellBtn", "buybackBtn", "claimCreatorBtn", "claimCommunityBtn"];
+const TRADE_BTN_IDS = ["buyBtn", "sellBtn", "buybackBtn", "claimCreatorBtn", "claimCommunityBtn", "collectPostGradBtn"];
 function setTradeButtonsEnabled(enabled) {
   for (const id of TRADE_BTN_IDS) {
     const el = document.getElementById(id);
@@ -406,6 +412,16 @@ document.getElementById("claimCommunityBtn").onclick = () => runTrade(async () =
   } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
 });
 
+document.getElementById("collectPostGradBtn").onclick = () => runTrade(async () => {
+  const status = document.getElementById("status");
+  try {
+    ({ signer, account } = await ensureChainForWrite(null, "collect post-graduation fees"));
+    const factory = getWriteFactory(signer);
+    status.textContent = "Waiting for signature\u2026";
+    const tx = await factory.collectPostGradFees(tokenAddr);
+    await confirmTradeTx(tx, "Post-graduation fees collected.");
+  } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
+});
 document.getElementById("buybackBtn").onclick = () => runTrade(async () => {
   const status = document.getElementById("status");
   try {
