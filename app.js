@@ -22,7 +22,7 @@ const OFFICIAL_PADHAUS_PROFILE = Object.freeze({
   xHandle: "padhaus",
   website: "https://padhaus.fun",
   avatar: "logo-mark.png",
-  cover: ""
+  cover: "profile-cover.jpg"
 });
 function officialProfileForAddress(address) {
   return String(address || "").toLowerCase() === OFFICIAL_PADHAUS_PROFILE.address
@@ -39,7 +39,7 @@ function mergeOfficialProfile(address, profile) {
   if (!preset) return profile || null;
   if (!profile) return preset;
   const merged = { ...preset, ...profile };
-  for (const key of ["username", "displayName", "bio", "xHandle", "website", "avatar"]) {
+  for (const key of ["username", "displayName", "bio", "xHandle", "website", "avatar", "cover"]) {
     if (!merged[key]) merged[key] = preset[key];
   }
   return merged;
@@ -1490,7 +1490,7 @@ function ipfsUrls(uri) {
   const path = ipfsPath(uri);
   if (path) return IPFS_GATEWAYS.map((gateway) => gateway + path);
   const u = uri ? String(uri).trim() : "";
-  return (u.startsWith("http://") || u.startsWith("https://") || u === "logo-mark.png") ? [u] : [];
+  return (u.startsWith("http://") || u.startsWith("https://") || u === "logo-mark.png" || u === "profile-cover.jpg") ? [u] : [];
 }
 
 function ipfsToHttp(uri) {
