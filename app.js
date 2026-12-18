@@ -18,7 +18,7 @@ const OFFICIAL_PADHAUS_PROFILE = Object.freeze({
   address: "0x64490f8a9995acd7340e35eaab7c5674a4e4fc6b",
   username: "padhaus",
   displayName: "PadHaus",
-  bio: "Fair launch launchpad on Robinhood Chain, Base Chain, and Binance Smart Chain. $PHAUS launches Dec 21, 15:00 UTC on padhaus.fun.",
+  bio: "Fair launch launchpad on Robinhood Chain, Base Chain, and Binance Smart Chain. Free launch, creators keep earning after graduation.",
   xHandle: "padhaus",
   website: "https://padhaus.fun",
   avatar: "logo-mark.png",
