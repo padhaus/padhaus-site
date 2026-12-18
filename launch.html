@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Launch Token</title>
-<link rel="stylesheet" href="style.css?v=20261219a">
+<link rel="stylesheet" href="style.css?v=20261219b">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261219a"></script>
-<script src="app.js?v=20261219a"></script>
+<script src="chains.js?v=20261219b"></script>
+<script src="app.js?v=20261219b"></script>
 </head>
 <body>
 <header>
@@ -89,6 +89,7 @@ let imageFile = null;
 let imagePreviewUrl = null;
 let imageValid = false;
 let launchInFlight = false;
+let imageProbeSeq = 0;
 /* A launch tx that was already sent must survive refresh/reconnect:
  * the pending record locks the launch button on every later page
  * load and resumes confirmation, so nobody can resubmit and create
@@ -131,6 +132,7 @@ document.getElementById("community").oninput = () => {
   document.getElementById("communityWalletRow").style.display = (!isNaN(v) && v > 0) ? "" : "none";
 };
 document.getElementById("image").onchange = (ev) => {
+  const probeSeq = ++imageProbeSeq;
   const status = document.getElementById("status");
   const wrap = document.getElementById("imagePreviewWrap");
   const file = ev.target.files && ev.target.files[0];
@@ -156,6 +158,7 @@ document.getElementById("image").onchange = (ev) => {
   // MIME type must not slip through and launch without a logo.
   const probe = new Image();
   probe.onload = () => {
+    if (probeSeq !== imageProbeSeq) return; // a newer pick owns the form now
     if (!probe.naturalWidth || !probe.naturalHeight) { probe.onerror(); return; }
     imageFile = file;
     imageValid = true;
@@ -164,6 +167,7 @@ document.getElementById("image").onchange = (ev) => {
     status.textContent = "";
   };
   probe.onerror = () => {
+    if (probeSeq !== imageProbeSeq) return;
     imageFile = null;
     imageValid = false;
     wrap.style.display = "none";
@@ -190,16 +194,17 @@ window.addEventListener("padhaus:connected", async () => {
   const conn = await currentWalletConnection();
   if (!conn) return;
   ({ signer, account } = conn);
-  document.getElementById("status").textContent = "Wallet connected: " + account;
   document.getElementById("disconnect").style.display = "";
   refreshLaunchButton();
   if (launchLocked()) showPendingLaunchStatus();
+  else document.getElementById("status").textContent = "Wallet connected: " + account;
 });
 window.addEventListener("padhaus:disconnected", () => {
   signer = null; account = null;
   document.getElementById("disconnect").style.display = "none";
   document.getElementById("launch").disabled = true;
-  if (!launchLocked()) document.getElementById("status").textContent = "Wallet disconnected.";
+  if (launchLocked()) showPendingLaunchStatus();
+  else document.getElementById("status").textContent = "Wallet disconnected.";
 });
 const symbolInput = document.getElementById("symbol");
 symbolInput.addEventListener("input", () => {
@@ -229,6 +234,23 @@ function showPendingLaunchStatus() {
     };
   }
 }
+/* Escape hatch for a pending record whose confirmation can no longer
+ * be read (dropped/replaced tx, dead RPCs): only offered after the
+ * full confirmation window, and only as an explicit "I checked"
+ * action, so the anti-duplicate lock is never silently dropped. */
+function offerClearPendingLaunch(status) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "secondary";
+  btn.textContent = "I checked my wallet \u2014 unlock the launch form";
+  btn.onclick = () => {
+    clearPendingLaunch();
+    launchInFlight = false;
+    status.textContent = account ? "Wallet connected: " + account : "";
+    refreshLaunchButton();
+  };
+  status.append(" ", btn);
+}
 async function confirmLaunch(chainId, hash, creatorAccount) {
   const status = document.getElementById("status");
   const launchBtn = document.getElementById("launch");
@@ -250,6 +272,7 @@ async function confirmLaunch(chainId, hash, creatorAccount) {
       "Check the transaction in your wallet activity" +
       (txUrl ? ' or <a href="' + txUrl + '" target="_blank" rel="noopener">on the explorer</a>' : "") +
       ", then reload this page.";
+    offerClearPendingLaunch(status);
     return;
   }
   if (receipt.status === "0x0" || receipt.status === 0) {
@@ -275,6 +298,7 @@ async function confirmLaunch(chainId, hash, creatorAccount) {
     status.innerHTML = "Token launch confirmed. Transaction: " + hash +
       ". The token address could not be read yet, so do not submit again. " +
       (txUrl ? '<a href="' + txUrl + '" target="_blank" rel="noopener">View transaction</a>' : "Check your wallet activity.");
+    offerClearPendingLaunch(status);
     return;
   }
   const tokenUrl = new URL(
@@ -314,19 +338,19 @@ document.getElementById("launch").onclick = async () => {
   const feePercent = parseFloat(document.getElementById("fee").value);
   if (!name || !symbol) { status.textContent = "Name and ticker are required."; launchInFlight = false; refreshLaunchButton(); return; }
   if (isNaN(feePercent) || feePercent < 0 || feePercent > 5) {
-    status.textContent = "Trade fee must be between 0% and 5%."; launchBtn.disabled = false; return;
+    status.textContent = "Trade fee must be between 0% and 5%."; launchInFlight = false; refreshLaunchButton(); return;
   }
   const feeBps = Math.round(feePercent * 100);
   const buybackPercent = parseFloat(document.getElementById("buyback").value);
   const communityPercent = parseFloat(document.getElementById("community").value);
   if (isNaN(buybackPercent) || buybackPercent < 0 || buybackPercent > 50) {
-    status.textContent = "Buyback must be between 0% and 50% of your creator share."; launchBtn.disabled = false; return;
+    status.textContent = "Buyback must be between 0% and 50% of your creator share."; launchInFlight = false; refreshLaunchButton(); return;
   }
   if (isNaN(communityPercent) || communityPercent < 0 || communityPercent > 50) {
-    status.textContent = "Community share must be between 0% and 50% of your creator share."; launchBtn.disabled = false; return;
+    status.textContent = "Community share must be between 0% and 50% of your creator share."; launchInFlight = false; refreshLaunchButton(); return;
   }
   if (buybackPercent + communityPercent > 100) {
-    status.textContent = "Buyback + community together cannot exceed 100% of your creator share."; launchBtn.disabled = false; return;
+    status.textContent = "Buyback + community together cannot exceed 100% of your creator share."; launchInFlight = false; refreshLaunchButton(); return;
   }
   const buybackBps = Math.round(buybackPercent * 100);
   const communityBps = Math.round(communityPercent * 100);
@@ -334,16 +358,39 @@ document.getElementById("launch").onclick = async () => {
   if (communityBps > 0) {
     communityWallet = document.getElementById("communityWallet").value.trim();
     if (!ethers.isAddress(communityWallet)) {
-      status.textContent = "A valid community wallet address is required when the community share is above 0%."; launchBtn.disabled = false; return;
+      status.textContent = "A valid community wallet address is required when the community share is above 0%."; launchInFlight = false; refreshLaunchButton(); return;
     }
   }
   const initialBuyRaw = document.getElementById("initialBuy").value.trim();
   let initialBuyValue = 0n;
   if (initialBuyRaw) {
-    if (isNaN(Number(initialBuyRaw)) || Number(initialBuyRaw) < 0) {
-      status.textContent = "Initial buy must be a valid amount (0 or more)."; launchBtn.disabled = false; return;
+    try {
+      // parseEther rejects exponent notation and >18 decimals, which
+      // Number() happily accepts; both must fail here, before the
+      // wallet is asked for anything, not as an uncaught throw that
+      // leaves the launch button locked.
+      initialBuyValue = ethers.parseEther(initialBuyRaw);
+      if (initialBuyValue < 0n) throw new Error("negative");
+    } catch (_) {
+      status.textContent = "Initial buy must be a valid amount (0 or more), written out in full, e.g. 0.016.";
+      launchInFlight = false; refreshLaunchButton(); return;
     }
-    if (Number(initialBuyRaw) > 0) initialBuyValue = ethers.parseEther(initialBuyRaw);
+  }
+  if (uri && !/^(ipfs:\/\/|https?:\/\/)/i.test(uri)) {
+    status.textContent = "Metadata URI must start with ipfs:// or https://, or be left empty.";
+    launchInFlight = false; refreshLaunchButton(); return;
+  }
+  if (!uri) {
+    // Validate project links before any wallet prompt, so a typo
+    // fails fast instead of after a network switch.
+    try {
+      normalizeWebsiteUrl(document.getElementById("website").value.trim());
+      normalizeXUrl(document.getElementById("twitter").value.trim());
+      normalizeTelegramUrl(document.getElementById("telegram").value.trim());
+    } catch (e) {
+      status.textContent = e.message;
+      launchInFlight = false; refreshLaunchButton(); return;
+    }
   }
   try {
     // Hard chain guard (app.js): the wallet must be on the selected

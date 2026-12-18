@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Fair-Launch Launchpad</title>
 <meta name="description" content="PadHaus is a fair-launch launchpad: launching is free, creators set their own trade fee, and fees are frozen per token at launch.">
-<link rel="stylesheet" href="style.css?v=20261219a">
+<link rel="stylesheet" href="style.css?v=20261219b">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261219a"></script>
-<script src="app.js?v=20261219a"></script>
-<script src="charts.js?v=20261219a"></script>
+<script src="chains.js?v=20261219b"></script>
+<script src="app.js?v=20261219b"></script>
+<script src="charts.js?v=20261219b"></script>
 </head>
 <body>
 <header>
@@ -290,7 +290,10 @@
   searchBtn.onclick = runSearch;
   searchInput.addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
   searchInput.addEventListener("input", () => {
-    if (!searchInput.value.trim()) { searchSeq++; searchResults.innerHTML = ""; }
+    // Editing the box invalidates any in-flight search: its results
+    // describe the old query and must never land under the new one.
+    searchSeq++;
+    searchResults.innerHTML = "";
   });
 
   function groupBody(chainId) {
@@ -349,11 +352,11 @@
           </div>
         </div>
         <div class="tcell"><span class="tcell-label">Pair</span><span>${esc(t.symbol)}/${sym}</span></div>
-        <div class="tcell"><span class="tcell-label">Price</span><span>${fmt(t.price)} ${sym}</span><span class="chg" data-change-slot="${t.addr}"></span></div>
+        <div class="tcell"><span class="tcell-label">Price</span><span>${t.price > 0n ? fmt(t.price) + " " + sym : "—"}</span><span class="chg" data-change-slot="${t.addr}"></span></div>
         <div class="tcell tcell-curve"><span class="tcell-label">Curve progress</span><span class="progress"><span class="progress-fill" style="width:${pct}%"></span></span><span class="muted">${pct.toFixed(1)}% · ${t.curve.graduated ? "Graduated" : "On curve"}</span></div>
         <div class="tcell"><span class="tcell-label">Volume</span><span>${t.scanned ? fmtVolume(t.volumeWei, g.cfg.chainId) : "—"}</span></div>
         <div class="tcell tcell-chart"><span class="tcell-label">Last 24h</span><span class="spark-slot" data-spark-slot="${t.addr}"></span></div>
-        <div class="tcell tcell-side"><span class="tcell-label">Market cap</span><span class="card-mcap-value">${fmt(mcap)} ${sym}</span></div>
+        <div class="tcell tcell-side"><span class="tcell-label">Market cap</span><span class="card-mcap-value">${mcap > 0n ? fmt(mcap) + " " + sym : "—"}</span></div>
         <div class="tcell tcell-side"><span class="tcell-label">Age</span><span class="muted">${t.createdAt ? timeAgo(t.createdAt) : "—"}</span></div>
       </div>
       <div class="token-card-foot">
@@ -374,7 +377,7 @@
       <span class="logo-slot" data-logo-slot="${t.addr}">${tokenLogoPlaceholderHtml(t.symbol)}</span>
       <span class="trending-info">
         <span class="trending-name"><span class="trending-rank">#${rank}</span> ${esc(t.name)} <span class="muted">($${esc(t.symbol)})</span></span>
-        <span class="trending-mcap">Market cap: ${fmt(mcapOf(t))} ${sym}</span>
+        <span class="trending-mcap">Market cap: ${mcapOf(t) > 0n ? fmt(mcapOf(t)) + " " + sym : "—"}</span>
         <span class="progress trending-progress"><span class="progress-fill" style="width:${pct}%"></span></span>
         <span class="trending-pct">${pct.toFixed(1)}% of curve</span>
       </span>

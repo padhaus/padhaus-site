@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Deployer Profile</title>
 <meta name="description" content="PadHaus deployer profiles: the launches behind a wallet, across every PadHaus network.">
-<link rel="stylesheet" href="style.css?v=20261219a">
+<link rel="stylesheet" href="style.css?v=20261219b">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261219a"></script>
-<script src="app.js?v=20261219a"></script>
+<script src="chains.js?v=20261219b"></script>
+<script src="app.js?v=20261219b"></script>
 </head>
 <body>
 <header>
@@ -57,6 +57,9 @@ let profile = null;         // stored profile object or null
 let serviceDown = false;
 let pendingAvatar = "";     // ipfs:// URI chosen in the edit form
 let pendingCover = "";
+let claimInFlight = false;
+let saveInFlight = false;
+let imageUploadsInFlight = 0;
 
 function isOwn() {
   return !!(account && viewedAddress && account.toLowerCase() === viewedAddress);
@@ -72,10 +75,10 @@ function profileAvatarFallback() {
   return '<span class="profile-avatar profile-avatar-letter">' + esc(letter) + "</span>";
 }
 
-function renderProfile() {
+function renderProfile(forceEdit) {
   if (!viewedAddress && !profile) {
     profileRoot.innerHTML = '<p class="muted">Enter a wallet address or username above, or connect your wallet to see your own profile.</p>';
-    renderEdit();
+    renderEdit(forceEdit);
     return;
   }
   const p = profile;
@@ -103,22 +106,29 @@ function renderProfile() {
   if (avatarImg) setIpfsImage(avatarImg, avatarImg.dataset.ipfsUri, () => { avatarImg.outerHTML = profileAvatarFallback(); });
   const coverImg = profileRoot.querySelector(".profile-cover img[data-ipfs-uri]");
   if (coverImg) setIpfsImage(coverImg, coverImg.dataset.ipfsUri, () => coverImg.remove());
-  renderEdit();
+  renderEdit(forceEdit);
   loadTokens();
 }
 
 async function claimProfileFees(btn) {
+  if (claimInFlight) return;
   const chainId = Number(btn.getAttribute("data-chain"));
   const tokenAddr = btn.getAttribute("data-token");
   const statsEl = document.getElementById("tokenStats");
+  if (account && viewedAddress && account.toLowerCase() !== viewedAddress) {
+    if (statsEl) statsEl.textContent = "Creator fees can only be claimed by the wallet that launched the token.";
+    return;
+  }
   if (!account || !activeEip1193) {
     if (statsEl) statsEl.textContent = "Connect your wallet first, then tap Claim fees again.";
     document.getElementById("connect").click();
     return;
   }
   const original = btn.textContent;
-  btn.disabled = true;
+  claimInFlight = true;
+  document.querySelectorAll(".claim-fees-btn").forEach((b) => { b.disabled = true; });
   btn.textContent = "Claiming\u2026";
+  let resultMessage = null;
   try {
     // Verified switch: ensureChainForWrite re-reads the wallet's
     // chainId after the switch request and aborts the claim when the
@@ -126,26 +136,39 @@ async function claimProfileFees(btn) {
     const conn = await ensureChainForWrite(chainId, "claim fees");
     const f = new ethers.Contract(factoryAddressFor(chainId), FACTORY_ABI, conn.signer);
     const tx = await f.claimCreatorFees(tokenAddr);
-    await tx.wait();
-    if (statsEl) statsEl.textContent = "Fees claimed on " + getChain(chainId).name + ". Tx: " + tx.hash;
+    // Confirm over public RPCs when the wallet receipt poll dies
+    // (webview "Failed to fetch" after a successful broadcast must
+    // not read as a failed claim and invite a second claim).
+    let receipt = null;
+    try { const r = await tx.wait(); receipt = { status: r && r.status }; }
+    catch (_) { try { receipt = await waitForTxReceipt(chainId, tx.hash, 120000); } catch (_) {} }
+    if (receipt && (receipt.status === 1 || receipt.status === "0x1")) {
+      resultMessage = "Fees claimed on " + getChain(chainId).name + ". Tx: " + tx.hash;
+    } else if (receipt && (receipt.status === 0 || receipt.status === "0x0")) {
+      resultMessage = "Claim transaction reverted on-chain. Tx: " + tx.hash;
+    } else {
+      resultMessage = "Claim sent: " + tx.hash + ". Confirmation could not be read yet, so do not claim again. Check your wallet activity.";
+    }
   } catch (e) {
-    if (statsEl) statsEl.textContent = "Claim failed: " + friendlyErrorMessage(e);
-    btn.disabled = false;
+    resultMessage = "Claim failed: " + friendlyErrorMessage(e);
     btn.textContent = original;
   } finally {
     try { await ensureWalletChainOn(activeEip1193, getActiveChainId()); } catch (_) { /* best effort restore */ }
-    loadTokens();
+    claimInFlight = false;
+    // Refresh the list, but keep the claim outcome as the status:
+    // the rescan must never overwrite success/failure with stats.
+    await loadTokens(resultMessage);
   }
 }
 
 let tokenScanSeq = 0;
-async function loadTokens() {
+async function loadTokens(statusOverride) {
   const seq = ++tokenScanSeq;
   const listEl = document.getElementById("tokenList");
   const statsEl = document.getElementById("tokenStats");
   if (!listEl || !viewedAddress) return;
   const viewing = viewedAddress;
-  statsEl.textContent = "Scanning every network\u2026";
+  if (!statusOverride) statsEl.textContent = "Scanning every network\u2026";
   const { tokens: found, unreadChains } = await scanDeployedTokens(viewing);
   if (seq !== tokenScanSeq || viewing !== viewedAddress) return; // a newer scan owns the view
   const currentListEl = document.getElementById("tokenList");
@@ -157,11 +180,11 @@ async function loadTokens() {
     : "";
   currentStatsEl.innerHTML = "";
   const statsText = document.createElement("span");
-  statsText.textContent = found.length
+  statsText.textContent = statusOverride ? statusOverride : (found.length
     ? "Deployed " + found.length + (found.length === 1 ? " time" : " times") + " \u2014 " + found.length + (found.length === 1 ? " token" : " tokens") + " launched across " + networks.size + (networks.size === 1 ? " network" : " networks") + "." + (found.some((t) => t.fees > 0n) ? " Creator fees are listed per token below." : "") + unreadNote
     : (unreadChains.length
       ? "Could not read every network right now, so this list may be incomplete." + unreadNote
-      : "No tokens launched from this wallet yet.");
+      : "No tokens launched from this wallet yet."));
   currentStatsEl.appendChild(statsText);
   const refreshBtn = document.createElement("button");
   refreshBtn.className = "secondary";
@@ -170,7 +193,7 @@ async function loadTokens() {
   currentStatsEl.append(" ", refreshBtn);
   currentListEl.innerHTML = found.map((t) =>
     '<div class="card profile-token-row">' +
-      '<div class="logo-slot" data-logo-slot="' + t.addr + '">' + tokenLogoPlaceholderHtml(t.symbol) + "</div>" +
+      '<div class="logo-slot" data-logo-slot="' + t.chainId + ":" + t.addr + '">' + tokenLogoPlaceholderHtml(t.symbol) + "</div>" +
       '<div class="card-title"><h3>' + esc(t.name) + ' <span class="muted">($' + esc(t.symbol) + ")</span></h3>" +
       '<div class="mono">' + esc(t.addr) + '</div><p class="muted">' + esc(getChain(t.chainId).name) + "</p>" +
       (t.fees > 0n ? '<p class="muted">Creator fees unclaimed: ' + fmt(t.fees) + " " + esc(getChain(t.chainId).nativeSymbol) + "</p>" : "") + "</div>" +
@@ -185,14 +208,20 @@ async function loadTokens() {
   for (const t of found) {
     resolveTokenMetadata(t.addr, t.metadataURI).then((meta) => {
       if (!meta || !meta.image) return;
-      const slot = currentListEl.querySelector('[data-logo-slot="' + t.addr + '"]');
+      const slot = currentListEl.querySelector('[data-logo-slot="' + t.chainId + ":" + t.addr + '"]');
       if (slot) setTokenLogo(slot, meta, t.symbol);
     }).catch(() => {});
   }
 }
 
-function renderEdit() {
+function renderEdit(force) {
   if (!isOwn()) { editRoot.innerHTML = ""; return; }
+  // A reconnect/accountsChanged event re-renders the profile; it must
+  // not wipe a half-typed edit form (or its save status) for the same
+  // wallet. Only an explicit save forces a rebuild.
+  const existing = document.getElementById("fUsername");
+  if (!force && existing && editRoot.dataset.owner === account.toLowerCase()) return;
+  editRoot.dataset.owner = account.toLowerCase();
   const p = profile;
   pendingAvatar = p ? (p.avatar || "") : "";
   pendingCover = p ? (p.cover || "") : "";
@@ -223,13 +252,35 @@ function renderEdit() {
 
 function wireImageInput(inputId, nameId, wrapId, imgId, apply) {
   const input = document.getElementById(inputId);
+  let pickSeq = 0;
   input.onchange = async () => {
+    const seq = ++pickSeq;
     const file = input.files && input.files[0];
     if (!file) return;
     const nameEl = document.getElementById(nameId);
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      nameEl.textContent = "Image must be a PNG, JPEG, WebP or GIF of 5 MB or smaller.";
+      input.value = "";
+      return;
+    }
+    const decodable = await new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const probe = new Image();
+      probe.onload = () => { URL.revokeObjectURL(url); resolve(!!probe.naturalWidth); };
+      probe.onerror = () => { URL.revokeObjectURL(url); resolve(false); };
+      probe.src = url;
+    });
+    if (seq !== pickSeq) return;
+    if (!decodable) {
+      nameEl.textContent = "That file is not a valid image.";
+      input.value = "";
+      return;
+    }
     nameEl.textContent = "Uploading…";
+    imageUploadsInFlight++;
     try {
       const cid = await uploadFileToRelay(file);
+      if (seq !== pickSeq) return; // a newer pick owns this field
       apply("ipfs://" + cid);
       nameEl.textContent = file.name + " — uploaded";
       const wrap = document.getElementById(wrapId);
@@ -237,13 +288,20 @@ function wireImageInput(inputId, nameId, wrapId, imgId, apply) {
       wrap.style.display = "";
       setIpfsImage(img, "ipfs://" + cid, () => { wrap.style.display = "none"; });
     } catch (e) {
-      nameEl.textContent = "Upload failed: " + friendlyErrorMessage(e);
+      if (seq === pickSeq) nameEl.textContent = "Upload failed: " + friendlyErrorMessage(e);
+    } finally {
+      imageUploadsInFlight--;
     }
   };
 }
 
 async function saveProfile() {
+  if (saveInFlight) return;
   const status = document.getElementById("saveStatus");
+  if (imageUploadsInFlight > 0) {
+    status.textContent = "Wait for the image upload to finish, then save.";
+    return;
+  }
   const username = document.getElementById("fUsername").value.trim().toLowerCase();
   const fields = {
     address: account,
@@ -259,14 +317,26 @@ async function saveProfile() {
     status.textContent = "Username must be 3-20 characters: lowercase letters, numbers and underscores only.";
     return;
   }
+  if (fields.xHandle && !/^[A-Za-z0-9_]{1,15}$/.test(fields.xHandle)) {
+    status.textContent = "X handle must be 1-15 letters, numbers or underscores, without the @.";
+    return;
+  }
+  saveInFlight = true;
+  const saveBtn = document.getElementById("saveProfile");
+  if (saveBtn) saveBtn.disabled = true;
   try {
     status.textContent = "Waiting for your signature…";
     profile = await saveProfileViaApi(signer, fields);
     serviceDown = false;
-    status.textContent = "Profile saved.";
-    renderProfile();
+    renderProfile(true);
+    const freshStatus = document.getElementById("saveStatus");
+    if (freshStatus) freshStatus.textContent = "Profile saved.";
   } catch (e) {
     status.textContent = "Failed: " + friendlyErrorMessage(e);
+  } finally {
+    saveInFlight = false;
+    const btn = document.getElementById("saveProfile");
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -280,7 +350,7 @@ async function loadView() {
   } else if (u) {
     const got = await fetchProfileByUsername(u);
     profile = got.profile; serviceDown = got.serviceDown;
-    if (profile) viewedAddress = profile.address;
+    if (profile) viewedAddress = String(profile.address || "").toLowerCase();
     else {
       profileRoot.innerHTML = '<p class="muted">No profile found for username "' + esc(u) + '".</p>';
       renderEdit();

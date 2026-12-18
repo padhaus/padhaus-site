@@ -850,10 +850,13 @@ const WC_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-prov
 const WALLET_KIND_KEY = "padhaus.walletKind";
 
 let wcProvider = null;        // WalletConnect provider instance (once initialized)
+let wcProviderPromise = null; // in-flight WalletConnect init (double clicks share it)
 let wcScriptPromise = null;   // lazy CDN script load
 let activeEip1193 = null;     // EIP-1193 provider backing the live connection
 let activeWalletKind = null;  // "injected" | "walletconnect"
 let injectedListenersWired = false;
+let connectInFlight = null;   // explicit connect attempt (double clicks share it)
+let restoreInFlight = null;   // silent restore attempt on page load
 
 function saveWalletKind(kind) {
   try {
@@ -881,6 +884,10 @@ function loadWCScript() {
     s.onerror = () => reject(new Error("WalletConnect failed to load."));
     document.head.appendChild(s);
   });
+  // A failed CDN load (flaky wallet-webview network) must not poison
+  // every later connect attempt on this page: forget the rejection so
+  // the next click retries the script load.
+  wcScriptPromise.catch(() => { wcScriptPromise = null; });
   return wcScriptPromise;
 }
 
@@ -888,8 +895,18 @@ function loadWCScript() {
  * registry is requested up front (the active chain as the primary, the
  * rest as optional) so the header chain switcher can move the session
  * between networks later without a fresh pairing. */
-async function getWCProvider() {
-  if (wcProvider) return wcProvider;
+function getWCProvider() {
+  if (wcProvider) return Promise.resolve(wcProvider);
+  // Concurrent callers (double click, restore racing an explicit
+  // connect) share one init: two provider instances would each open
+  // their own QR modal and session.
+  if (!wcProviderPromise) {
+    wcProviderPromise = initWCProvider().catch((e) => { wcProviderPromise = null; throw e; });
+  }
+  return wcProviderPromise;
+}
+
+async function initWCProvider() {
   await loadWCScript();
   const rpcMap = {};
   for (const id of PADHAUS_CHAIN_ORDER) {
@@ -946,8 +963,10 @@ async function disconnectWallet() {
 
 /* The connect chooser: resolves "injected", "walletconnect", or null
  * when the user cancels. Rendered from app.js so every page shares it. */
+let chooserPromise = null;
 function chooseConnectMethod() {
-  return new Promise((resolve) => {
+  if (chooserPromise) return chooserPromise;
+  chooserPromise = new Promise((resolve) => {
     const overlay = document.createElement("div");
     overlay.className = "wallet-chooser-overlay";
     overlay.innerHTML =
@@ -960,13 +979,14 @@ function chooseConnectMethod() {
         '<button type="button" class="wallet-choice-cancel">Cancel</button>' +
       "</div>";
     document.body.appendChild(overlay);
-    const close = (value) => { overlay.remove(); resolve(value); };
+    const close = (value) => { overlay.remove(); chooserPromise = null; resolve(value); };
     overlay.addEventListener("click", (e) => { if (e.target === overlay) close(null); });
     overlay.querySelectorAll("[data-method]").forEach((btn) => {
       btn.addEventListener("click", () => close(btn.getAttribute("data-method")));
     });
     overlay.querySelector(".wallet-choice-cancel").addEventListener("click", () => close(null));
   });
+  return chooserPromise;
 }
 
 /* Keep the app in sync with an injected wallet, mirroring the
@@ -1048,7 +1068,15 @@ async function currentWalletConnection() {
  * initializing the provider restores its own persisted session when
  * one exists; wc.connect() (and its QR modal) is never called here.
  * Any failure is silent — the Connect button still works as before. */
-async function restoreWalletConnection() {
+function restoreWalletConnection() {
+  if (activeWalletKind) return Promise.resolve();
+  if (restoreInFlight) return restoreInFlight;
+  restoreInFlight = restoreWalletConnectionInner()
+    .finally(() => { restoreInFlight = null; });
+  return restoreInFlight;
+}
+
+async function restoreWalletConnectionInner() {
   if (activeWalletKind) return;
   const kind = savedWalletKind();
   if (!kind) return;
@@ -1079,11 +1107,25 @@ async function connectWalletConnect() {
   return finishConnect(wc, "walletconnect");
 }
 
-async function connectWallet() {
-  if (!window.ethereum) return connectWalletConnect();
-  const method = await chooseConnectMethod();
-  if (!method) throw new Error("Connection cancelled.");
-  return method === "walletconnect" ? connectWalletConnect() : connectInjectedWallet();
+function connectWallet() {
+  // One explicit attempt at a time: a double click (header button +
+  // page button, or an impatient second tap in a wallet webview)
+  // shares the same chooser/popup instead of stacking two.
+  if (connectInFlight) return connectInFlight;
+  connectInFlight = (async () => {
+    // Let a silent restore settle first; if it reconnected, adopt it
+    // instead of prompting again.
+    if (restoreInFlight) { try { await restoreInFlight; } catch (_) {} }
+    if (activeEip1193) {
+      const existing = await currentWalletConnection().catch(() => null);
+      if (existing) return existing;
+    }
+    if (!window.ethereum) return connectWalletConnect();
+    const method = await chooseConnectMethod();
+    if (!method) throw new Error("Connection cancelled.");
+    return method === "walletconnect" ? connectWalletConnect() : connectInjectedWallet();
+  })().finally(() => { connectInFlight = null; });
+  return connectInFlight;
 }
 
 function getWriteFactory(signer) {
@@ -1258,7 +1300,10 @@ function chainBadgeText() {
   return getChain().name;
 }
 
+let chainSwitchInFlight = false;
 async function onChainSelected(newChainId) {
+  if (chainSwitchInFlight) return; // double tap must not race two wallet switches + navigations
+  chainSwitchInFlight = true;
   try { localStorage.setItem("padhaus.chainId", String(newChainId)); } catch (_) { /* ignore */ }
   // If a wallet is already connected, ask it to switch networks too.
   if (activeWalletKind === "walletconnect" && wcProvider) {
@@ -1346,7 +1391,10 @@ function initHeaderWallet() {
       catch (e) {
         headerConnect.textContent = "Connect failed";
         headerConnect.title = e.message || "Connection failed";
-        setTimeout(() => paintHeaderWallet(null), 2500);
+        // Only repaint the disconnected label if still disconnected:
+        // a successful reconnect inside the window must not be
+        // overwritten back to "Connect Wallet".
+        setTimeout(() => { if (!activeWalletKind) paintHeaderWallet(null); }, 2500);
       }
     };
     const headerDisconnect = document.createElement("button");
@@ -1503,10 +1551,17 @@ function ipfsToHttp(uri) {
  * seconds when the first gateway hung instead of erroring (seen in
  * TokenPocket); racing costs a few small requests and the winner is
  * usually sub-second. The caller's fallback runs only if all fail. */
+const ipfsImageWinnerCache = new Map(); // first candidate URL -> gateway URL that loaded
 function setIpfsImage(img, uriOrUrls, onFail) {
   if (!img) return false;
   const urls = Array.isArray(uriOrUrls) ? uriOrUrls.slice() : ipfsUrls(uriOrUrls);
   if (!urls.length) { if (onFail) onFail(); return false; }
+  const cachedWinner = ipfsImageWinnerCache.get(urls[0]);
+  if (cachedWinner) {
+    img.onerror = () => { ipfsImageWinnerCache.delete(urls[0]); if (onFail) onFail(); };
+    img.src = cachedWinner;
+    return true;
+  }
   if (urls.length === 1) {
     img.onerror = () => { if (onFail) onFail(); };
     img.src = urls[0];
@@ -1518,6 +1573,7 @@ function setIpfsImage(img, uriOrUrls, onFail) {
     probe.onload = () => {
       if (settled) return;
       settled = true;
+      ipfsImageWinnerCache.set(urls[0], url);
       img.onerror = null;
       img.src = url;
     };
@@ -1651,7 +1707,9 @@ async function uploadFileToRelay(file, filename) {
   form.append("file", file, filename || file.name || "upload");
   let res;
   try {
-    res = await fetch(PADHAUS_UPLOAD_ENDPOINT, { method: "POST", body: form });
+    // Hard timeout: a hung relay fetch in a wallet webview would
+    // otherwise lock the launch form on "Uploading…" forever.
+    res = await fetchJsonWithTimeout(PADHAUS_UPLOAD_ENDPOINT, { method: "POST", body: form }, 45000);
   } catch (_) {
     throw new Error("Could not reach the upload service. Launch aborted — please try again.");
   }
@@ -2035,7 +2093,7 @@ function profileChipHtml(address, profile) {
   const img = avatar
     ? '<img class="creator-avatar" src="' + esc(avatar) + '" data-ipfs-uri="' + esc(profile.avatar) + '" alt="" loading="lazy">'
     : '<span class="creator-avatar creator-avatar-letter">' + esc((profile.username || "?").charAt(0).toUpperCase()) + "</span>";
-  return '<a class="creator-chip" href="profile.html?a=' + esc(profile.address || address) + '">' + img +
+  return '<a class="creator-chip" href="profile.html?a=' + esc(encodeURIComponent(profile.address || address || "")) + '">' + img +
     "<span>" + esc(label) + ' <span class="muted">@' + esc(profile.username) + "</span></span></a>";
 }
 

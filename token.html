@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Token Details</title>
-<link rel="stylesheet" href="style.css?v=20261219a">
+<link rel="stylesheet" href="style.css?v=20261219b">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261219a"></script>
-<script src="app.js?v=20261219a"></script>
-<script src="charts.js?v=20261219a"></script>
+<script src="chains.js?v=20261219b"></script>
+<script src="app.js?v=20261219b"></script>
+<script src="charts.js?v=20261219b"></script>
 </head>
 <body>
 <header>
@@ -129,6 +129,9 @@ let tokenCreator = null; // set by refresh() from the curve; the chart scan refi
 let chartSpotPrice = null; // live spot price (native per token), set by refresh(); chart header fallback
 
 let tokenHasTrades = null; // set by refresh(); false skips the chart history scan
+let tradeInFlight = false; // one write at a time; refresh() must respect this lock
+let buybackBalanceWei = 0n;
+let myBalanceWei = null;
 
 function updateBonding(curve, threshold) {
   const sym = nativeSymbol();
@@ -167,7 +170,9 @@ async function refresh() {
   document.getElementById("infoToken").textContent = shortAddress(tokenAddr);
   document.getElementById("infoCurve").textContent = shortAddress(factoryAddressFor(getActiveChainId()));
   document.getElementById("stickySymbol").textContent = "$" + symbol;
-  document.getElementById("price").textContent = fmtPrice(Number(price) / 1e18) + " " + nativeSymbol() + " / token";
+  document.getElementById("price").textContent = price > 0n
+    ? fmtPrice(Number(price) / 1e18) + " " + nativeSymbol() + " / token"
+    : "—";
   chartSpotPrice = Number(price) / 1e18;
   document.getElementById("realQuote").textContent = fmt(curve.realQuote) + " " + nativeSymbol();
   updateBonding(curve, d.graduationThreshold);
@@ -180,16 +185,17 @@ async function refresh() {
   document.getElementById("communityShare").textContent = (Number(curve.communityBps) / 100) + "% of the creator share";
   document.getElementById("communityWallet").textContent = Number(curve.communityBps) > 0 ? curve.communityWallet : "—";
   document.getElementById("buybackBal").textContent = fmt(bbBalance) + " " + nativeSymbol();
+  buybackBalanceWei = bbBalance;
   const bbBtn = document.getElementById("buybackBtn");
   bbBtn.style.display = bbBalance > 0n ? "" : "none";
-  bbBtn.disabled = !account;
+  bbBtn.disabled = !account || tradeInFlight || bbBalance === 0n;
   document.getElementById("creatorFees").textContent = fmt(cFees) + " " + nativeSymbol();
   document.getElementById("communityFees").textContent = fmt(mFees) + " " + nativeSymbol();
   const isCreator = !!(account && curve.creator && account.toLowerCase() === String(curve.creator).toLowerCase());
   const isCommunity = !!(account && Number(curve.communityBps) > 0 && curve.communityWallet && account.toLowerCase() === String(curve.communityWallet).toLowerCase());
   const collectBtn = document.getElementById("collectPostGradBtn");
   collectBtn.style.display = curve.graduated ? "" : "none";
-  collectBtn.disabled = !account;
+  collectBtn.disabled = !account || tradeInFlight;
   document.getElementById("collectPostGradNote").style.display = curve.graduated ? "" : "none";
   const ccBtn = document.getElementById("claimCreatorBtn");
   ccBtn.style.display = cFees > 0n && isCreator ? "" : "none";
@@ -197,14 +203,16 @@ async function refresh() {
   const cmBtn = document.getElementById("claimCommunityBtn");
   cmBtn.style.display = mFees > 0n && isCommunity ? "" : "none";
   cmBtn.textContent = "Claim community fees (" + fmt(mFees) + " " + nativeSymbol() + ")";
-  if (account && d.myBalance !== null) {
-    document.getElementById("myBal").textContent = fmt(d.myBalance) + " token";
+  myBalanceWei = (account && d.myBalance !== null) ? d.myBalance : null;
+  if (myBalanceWei !== null) {
+    document.getElementById("myBal").textContent = fmt(myBalanceWei) + " token";
   }
   // Logo, description and project links come from the token's
   // metadataURI (IPFS); the on-chain name/symbol above stay authoritative
   // if metadata is absent.
   const logoSlot = document.getElementById("logoSlot");
   logoSlot.innerHTML = tokenLogoPlaceholderHtml(symbol);
+  document.getElementById("description").textContent = "";
   document.getElementById("links").innerHTML = "";
   resolveTokenMetadata(tokenAddr, curve.metadataURI).then((meta) => {
     if (!meta) return;
@@ -230,13 +238,22 @@ async function fillCreatorProfile(creator) {
   if (img) setIpfsImage(img, img.dataset.ipfsUri, () => img.remove());
 }
 
+let quoteSeq = 0;
 async function updateQuotes() {
-  const b = document.getElementById("buyAmount").value;
-  const s = document.getElementById("sellAmount").value;
+  const seq = ++quoteSeq;
+  const b = document.getElementById("buyAmount").value.trim();
+  const s = document.getElementById("sellAmount").value.trim();
+  const parseAmt = (v) => { try { const w = ethers.parseEther(v); return w > 0n ? w : null; } catch (_) { return null; } };
+  const buyWei = b ? parseAmt(b) : null;
+  const sellWei = s ? parseAmt(s) : null;
+  // Clear stale estimates immediately: an old quote under a new or
+  // emptied amount is a wrong number waiting to be traded on.
+  if (!buyWei) document.getElementById("buyQuote").textContent = b ? "Enter a valid amount, written out in full, e.g. 0.05." : "Estimate: —";
+  if (!sellWei) document.getElementById("sellQuote").textContent = s ? "Enter a valid amount, written out in full, e.g. 1000." : "Estimate: —";
+  if (!buyWei && !sellWei) return;
   try {
-    const q = await loadTokenQuotes(getActiveChainId(), tokenAddr,
-      b && Number(b) > 0 ? ethers.parseEther(b) : null,
-      s && Number(s) > 0 ? ethers.parseEther(s) : null);
+    const q = await loadTokenQuotes(getActiveChainId(), tokenAddr, buyWei, sellWei);
+    if (seq !== quoteSeq) return; // a newer keystroke owns the quotes
     if (q.buy) {
       document.getElementById("buyQuote").textContent = "Estimated receive: " + fmt(q.buy[0]) + " token (fee " + fmt(q.buy[1]) + " " + nativeSymbol() + ")";
     }
@@ -258,6 +275,7 @@ async function updateQuotes() {
   await loadDeployment();
   if (deploymentNotice(document.getElementById("notice"))) return;
   if (!tokenAddr) { banner(document.getElementById("notice"), "Missing ?address= parameter.", true); return; }
+  if (!/^0x[0-9a-fA-F]{40}$/.test(tokenAddr)) { banner(document.getElementById("notice"), "That token address is not valid. Check the link and try again.", true); return; }
   document.getElementById("addr").textContent = tokenAddr;
   document.getElementById("infoToken").textContent = shortAddress(tokenAddr);
   document.getElementById("infoCurve").textContent = shortAddress(factoryAddressFor(getActiveChainId()));
@@ -306,7 +324,7 @@ window.addEventListener("padhaus:connected", async () => {
   document.getElementById("acct").textContent = account;
   document.getElementById("disconnect").style.display = "";
   if (!tradeInFlight) setTradeButtonsEnabled(true);
-  if (tokenAddr) await refresh();
+  if (tokenAddr) { try { await refresh(); } catch (_) { /* stats banner path already ran on load */ } }
 });
 window.addEventListener("padhaus:disconnected", () => {
   signer = null; account = null;
@@ -319,7 +337,9 @@ window.addEventListener("padhaus:disconnected", () => {
   document.getElementById("claimCreatorBtn").style.display = "none";
   document.getElementById("claimCommunityBtn").style.display = "none";
   document.getElementById("myBal").textContent = "— (connect wallet)";
-  document.getElementById("status").textContent = "Wallet disconnected.";
+  myBalanceWei = null;
+  // Never overwrite an in-flight trade outcome with a disconnect note.
+  if (!tradeInFlight) document.getElementById("status").textContent = "Wallet disconnected.";
 });
 document.getElementById("buyAmount").oninput = updateQuotes;
 document.getElementById("sellAmount").oninput = updateQuotes;
@@ -330,12 +350,11 @@ document.getElementById("sellAmount").oninput = updateQuotes;
  * can never send a second buy/sell/claim. A sent tx is confirmed
  * over the public RPCs as fallback, and a failed page refresh after
  * success can never overwrite the success status with "Failed". */
-let tradeInFlight = false;
 const TRADE_BTN_IDS = ["buyBtn", "sellBtn", "buybackBtn", "claimCreatorBtn", "claimCommunityBtn", "collectPostGradBtn"];
 function setTradeButtonsEnabled(enabled) {
   for (const id of TRADE_BTN_IDS) {
     const el = document.getElementById(id);
-    if (el) el.disabled = !enabled;
+    if (el) el.disabled = !enabled || (typeof tokenGraduated !== "undefined" && tokenGraduated && (id === "buyBtn" || id === "sellBtn")) || (id === "buybackBtn" && buybackBalanceWei === 0n);
   }
 }
 async function confirmTradeTx(tx, successLabel) {
@@ -376,16 +395,23 @@ async function runTrade(fn) {
     setTradeButtonsEnabled(!!account);
   }
 }
+function parseTradeAmount(raw, label) {
+  let wei;
+  try { wei = ethers.parseEther(String(raw || "").trim()); } catch (_) { wei = 0n; }
+  if (wei <= 0n) throw new Error("Enter a valid " + label + " amount above 0, written out in full, e.g. 0.05.");
+  return wei;
+}
 document.getElementById("buyBtn").onclick = () => runTrade(async () => {
   const status = document.getElementById("status");
-  const amt = document.getElementById("buyAmount").value;
   try {
+    // Validate before any wallet prompt or network switch.
+    const amount = parseTradeAmount(document.getElementById("buyAmount").value, "buy");
     ({ signer, account } = await ensureChainForWrite(null, "buy"));
     const factory = getWriteFactory(signer);
-    const [out] = await getReadFactory().quoteBuy(tokenAddr, ethers.parseEther(amt));
+    const [out] = await getReadFactory().quoteBuy(tokenAddr, amount);
     const minOut = out * 99n / 100n; // slippage 1%
     status.textContent = "Waiting for signature…";
-    const tx = await factory.buy(tokenAddr, minOut, { value: ethers.parseEther(amt) });
+    const tx = await factory.buy(tokenAddr, minOut, { value: amount });
     await confirmTradeTx(tx, "Buy successful.");
   } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
 });
@@ -435,17 +461,28 @@ document.getElementById("buybackBtn").onclick = () => runTrade(async () => {
 
 document.getElementById("sellBtn").onclick = () => runTrade(async () => {
   const status = document.getElementById("status");
-  const amt = document.getElementById("sellAmount").value;
   try {
+    const amount = parseTradeAmount(document.getElementById("sellAmount").value, "sell");
+    if (myBalanceWei !== null && amount > myBalanceWei) {
+      throw new Error("That is more than your token balance (" + fmt(myBalanceWei) + " token).");
+    }
     ({ signer, account } = await ensureChainForWrite(null, "sell"));
-    const amount = ethers.parseEther(amt);
     const token = new ethers.Contract(tokenAddr, ERC20_ABI, signer);
     const fAddr = factoryAddress();
     const allowance = await token.allowance(account, fAddr);
     if (allowance < amount) {
       status.textContent = "Approve first: waiting for signature…";
       const atx = await token.approve(fAddr, amount);
-      await atx.wait();
+      let aReceipt = null;
+      try { const r = await atx.wait(); aReceipt = { status: r && r.status }; }
+      catch (_) { try { aReceipt = await waitForTxReceipt(getActiveChainId(), atx.hash, 120000); } catch (_) {} }
+      if (aReceipt && (aReceipt.status === 0 || aReceipt.status === "0x0")) {
+        throw new Error("The approval transaction reverted on-chain, so nothing was sold. Tx: " + atx.hash);
+      }
+      if (!aReceipt) {
+        throw new Error("Approval sent: " + atx.hash + ". Its confirmation could not be read yet, so the sell was not submitted. Check your wallet activity, then try selling again.");
+      }
+      status.textContent = "Approval confirmed.";
     }
     const factory = getWriteFactory(signer);
     const [net] = await getReadFactory().quoteSell(tokenAddr, amount);
@@ -571,7 +608,21 @@ function volWindowWei(points, windowSec, nowSec) {
   return sum;
 }
 
+let chartLoadInFlight = false;
+let chartLoadQueued = false;
 async function loadChart() {
+  // One scan at a time; a call during a scan (e.g. right after a
+  // trade) queues exactly one rerun so the fresh trade lands, and an
+  // older scan can never overwrite a newer series.
+  if (chartLoadInFlight) { chartLoadQueued = true; return; }
+  chartLoadInFlight = true;
+  try { await loadChartInner(); }
+  finally {
+    chartLoadInFlight = false;
+    if (chartLoadQueued) { chartLoadQueued = false; loadChart(); }
+  }
+}
+async function loadChartInner() {
   const area = document.getElementById("chartArea");
   if (!area) return;
   const note = document.getElementById("chartNote");
@@ -581,15 +632,21 @@ async function loadChart() {
   }
   if (!chartSeries) area.innerHTML = '<p class="muted" id="chartMsg">Loading price history...</p>';
   try {
+    const fetchPromise = fetchTokenSeries(getActiveChainId(), tokenAddr);
     const series = await Promise.race([
-      fetchTokenSeries(getActiveChainId(), tokenAddr),
+      fetchPromise,
       new Promise((resolve) => setTimeout(
         () => resolve({ state: "timeout", points: [] }), 20000))
     ]);
     if (series.state === "timeout") {
-      if (chartSpotPrice) { chartSeries = { points: [], launchPrice: chartSpotPrice, graduated: false, poolIncluded: false }; renderChart(); }
-      else area.innerHTML = '<p class="muted">Price history is taking too long to load. ' +
+      if (chartSpotPrice && !chartSeries) { chartSeries = { points: [], launchPrice: chartSpotPrice, graduated: false, poolIncluded: false }; renderChart(); }
+      else if (!chartSeries) area.innerHTML = '<p class="muted">Price history is taking too long to load. ' +
         '<button type="button" class="secondary" onclick="loadChart()">Retry chart</button></p>';
+      // The scan is still running: when it lands, draw the real
+      // series instead of leaving the baseline up forever.
+      fetchPromise.then((late) => {
+        if (late && late.state === "ok") { chartSeries = late; renderChart(); }
+      }).catch(() => {});
       return;
     }
     if (series.state === "unavailable") {
@@ -597,6 +654,7 @@ async function loadChart() {
       return;
     }
     if (series.state !== "ok") {
+      if (chartSeries && chartSeries.points && chartSeries.points.length) { renderChart(); return; }
       if (chartSpotPrice) { chartSeries = { points: [], launchPrice: chartSpotPrice, graduated: false, poolIncluded: false }; renderChart(); }
       else area.innerHTML = '<p class="muted">Could not load price history right now.</p>';
       return;
@@ -609,7 +667,7 @@ async function loadChart() {
     }
     renderChart();
   } catch (_) {
-    area.innerHTML = '<p class="muted">Could not load price history right now.</p>';
+    if (!chartSeries) area.innerHTML = '<p class="muted">Could not load price history right now.</p>';
   }
 }
 </script>
