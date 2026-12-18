@@ -1346,15 +1346,75 @@ function timeAgo(tsSeconds) {
 
 /* ---------- Token metadata (IPFS) ---------- */
 
-const IPFS_GATEWAY = "https://ipfs.io/ipfs/";
+/* Pinata is first because PadHaus uploads are pinned there and its
+ * gateway sends CORS headers. ipfs.io is deliberately last: in mobile
+ * wallet browsers it can reject the metadata fetch, which used to leave
+ * every uploaded logo as a letter placeholder. */
+const IPFS_GATEWAYS = [
+  "https://gateway.pinata.cloud/ipfs/",
+  "https://ipfs.filebase.io/ipfs/",
+  "https://4everland.io/ipfs/",
+  "https://dweb.link/ipfs/",
+  "https://w3s.link/ipfs/",
+  "https://nftstorage.link/ipfs/",
+  "https://ipfs.io/ipfs/"
+];
+const IPFS_GATEWAY = IPFS_GATEWAYS[0];
 const tokenMetadataCache = new Map(); // token address (lowercase) -> Promise<meta|null>
 
-function ipfsToHttp(uri) {
+/* Extract the CID/path from ipfs:// URIs and from HTTP gateway URLs.
+ * Returns null for ordinary web URLs and invalid values. */
+function ipfsPath(uri) {
   if (!uri) return null;
   const u = String(uri).trim();
-  if (u.startsWith("ipfs://")) return IPFS_GATEWAY + u.slice("ipfs://".length);
-  if (u.startsWith("http://") || u.startsWith("https://")) return u;
-  return null;
+  let path = null;
+  if (u.startsWith("ipfs://")) path = u.slice("ipfs://".length);
+  else {
+    const match = u.match(/^https?:\/\/[^/]+\/ipfs\/(.+)$/i);
+    if (match) path = match[1];
+    else if (/^(Qm[1-9A-HJ-NP-Za-km-z]{44}|bafy[0-9a-z]+)(\/.*)?$/i.test(u)) path = u;
+  }
+  if (!path) return null;
+  path = path.replace(/^ipfs\//, "").replace(/^\/+/, "");
+  return path || null;
+}
+
+function ipfsUrls(uri) {
+  const path = ipfsPath(uri);
+  if (path) return IPFS_GATEWAYS.map((gateway) => gateway + path);
+  const u = uri ? String(uri).trim() : "";
+  return (u.startsWith("http://") || u.startsWith("https://")) ? [u] : [];
+}
+
+function ipfsToHttp(uri) {
+  const urls = ipfsUrls(uri);
+  return urls.length ? urls[0] : null;
+}
+
+/* Point an <img> at the first gateway and advance on every load error.
+ * The caller's fallback runs only after every gateway has failed. */
+function setIpfsImage(img, uriOrUrls, onFail) {
+  if (!img) return false;
+  const urls = Array.isArray(uriOrUrls) ? uriOrUrls.slice() : ipfsUrls(uriOrUrls);
+  if (!urls.length) { if (onFail) onFail(); return false; }
+  let index = 0;
+  img.onerror = () => {
+    index += 1;
+    if (index < urls.length) img.src = urls[index];
+    else if (onFail) onFail();
+  };
+  img.src = urls[0];
+  return true;
+}
+
+/* Replace a logo slot with the metadata image, walking gateways on
+ * error and restoring the letter placeholder only if all fail. */
+function setTokenLogo(slot, meta, symbol) {
+  if (!slot || !meta || !(meta.imageUrls || meta.image)) return false;
+  slot.innerHTML = '<img class="token-logo" alt="" loading="lazy">';
+  return setIpfsImage(slot.querySelector("img"), meta.imageUrls || meta.image, () => {
+    slot.innerHTML = tokenLogoPlaceholderHtml(symbol);
+  });
 }
 
 /* A metadata field that must be a plain web link (project website / X /
@@ -1381,26 +1441,31 @@ function resolveTokenMetadata(tokenAddr, metadataURI) {
   const key = String(tokenAddr).toLowerCase() + "|" + String(metadataURI || "");
   if (tokenMetadataCache.has(key)) return tokenMetadataCache.get(key);
   const promise = (async () => {
-    const url = ipfsToHttp(metadataURI);
-    if (!url) return null;
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 6000);
-      const res = await fetch(url, { signal: ctrl.signal });
-      clearTimeout(timer);
-      if (!res.ok) return null;
-      const data = await res.json();
-      if (!data || typeof data !== "object") return null;
-      return {
-        name: typeof data.name === "string" ? data.name : null,
-        symbol: typeof data.symbol === "string" ? data.symbol : null,
-        description: typeof data.description === "string" ? data.description : null,
-        image: ipfsToHttp(data.image),
-        website: metaHttpUrl(data.website) || metaHttpUrl(data.external_url),
-        twitter: metaHttpUrl(data.twitter),
-        telegram: metaHttpUrl(data.telegram)
-      };
-    } catch (_) { return null; }
+    const urls = ipfsUrls(metadataURI);
+    if (!urls.length) return null;
+    for (const url of urls) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 6000);
+        const res = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (!data || typeof data !== "object") continue;
+        const imageUrls = ipfsUrls(data.image);
+        return {
+          name: typeof data.name === "string" ? data.name : null,
+          symbol: typeof data.symbol === "string" ? data.symbol : null,
+          description: typeof data.description === "string" ? data.description : null,
+          image: imageUrls.length ? imageUrls[0] : null,
+          imageUrls,
+          website: metaHttpUrl(data.website) || metaHttpUrl(data.external_url),
+          twitter: metaHttpUrl(data.twitter),
+          telegram: metaHttpUrl(data.telegram)
+        };
+      } catch (_) { /* try the next gateway */ }
+    }
+    return null;
   })();
   tokenMetadataCache.set(key, promise);
   return promise;
@@ -1832,7 +1897,7 @@ function profileChipHtml(address, profile) {
   const label = profile.displayName || ("@" + profile.username);
   const avatar = ipfsToHttp(profile.avatar);
   const img = avatar
-    ? '<img class="creator-avatar" src="' + esc(avatar) + '" alt="" loading="lazy">'
+    ? '<img class="creator-avatar" src="' + esc(avatar) + '" data-ipfs-uri="' + esc(profile.avatar) + '" alt="" loading="lazy">'
     : '<span class="creator-avatar creator-avatar-letter">' + esc((profile.username || "?").charAt(0).toUpperCase()) + "</span>";
   return '<a class="creator-chip" href="profile.html?a=' + esc(profile.address || address) + '">' + img +
     "<span>" + esc(label) + ' <span class="muted">@' + esc(profile.username) + "</span></span></a>";

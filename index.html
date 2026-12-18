@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Fair-Launch Launchpad</title>
 <meta name="description" content="PadHaus is a fair-launch launchpad: launching is free, creators set their own trade fee, and fees are frozen per token at launch.">
-<link rel="stylesheet" href="style.css?v=20261218c">
+<link rel="stylesheet" href="style.css?v=20261218d">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218c"></script>
-<script src="app.js?v=20261218c"></script>
+<script src="chains.js?v=20261218d"></script>
+<script src="app.js?v=20261218d"></script>
 <script src="charts.js?v=20261207a"></script>
 </head>
 <body>
@@ -177,7 +177,7 @@
     const href = "token.html?address=" + t.addr + "&chain=" + chainId;
     return `<div class="card token-card">
       <div class="card-head">
-        <a class="token-link" href="${href}"><div class="logo-slot">${tokenLogoPlaceholderHtml(t.symbol)}</div></a>
+        <a class="token-link" href="${href}"><div class="logo-slot" data-search-logo="${chainId}:${t.addr}" data-metadata-uri="${esc(t.curve.metadataURI || "")}" data-symbol="${esc(t.symbol)}">${tokenLogoPlaceholderHtml(t.symbol)}</div></a>
         <div class="card-title">
           <h3><a class="token-name-link" href="${href}">${esc(t.name)} <span class="muted">($${esc(t.symbol)})</span></a></h3>
           <div class="mono">${esc(t.addr)}</div>
@@ -186,6 +186,15 @@
       </div>
       <a href="${href}"><button class="secondary">Details / Trade</button></a>
     </div>`;
+  }
+
+  function fillSearchLogos() {
+    searchResults.querySelectorAll("[data-search-logo]").forEach((slot) => {
+      const addr = slot.dataset.searchLogo.split(":")[1];
+      resolveTokenMetadata(addr, slot.dataset.metadataUri).then((meta) => {
+        if (meta) setTokenLogo(slot, meta, slot.dataset.symbol);
+      }).catch(() => {});
+    });
   }
 
   async function searchByAddress(chainId, address, seq) {
@@ -203,7 +212,7 @@
     const g = groups.get(chainId);
     if (g && g.complete) {
       const hit = g.tokens.find((t) => t.addr.toLowerCase() === target);
-      if (hit) searchResults.innerHTML = searchRowHtml(chainId, hit);
+      if (hit) { searchResults.innerHTML = searchRowHtml(chainId, hit); fillSearchLogos(); }
       else searchMessage("No PadHaus token found for this address on " + cfg.name + ".");
       return;
     }
@@ -215,7 +224,7 @@
     if (seq !== searchSeq) return;
     if (!loaded.complete) throw loaded.error || new Error("network unread");
     const hit = loaded.tokens.find((t) => t.addr.toLowerCase() === target);
-    if (hit) searchResults.innerHTML = searchRowHtml(chainId, hit);
+    if (hit) { searchResults.innerHTML = searchRowHtml(chainId, hit); fillSearchLogos(); }
     else searchMessage("No PadHaus token found for this address on " + cfg.name + ".");
   }
 
@@ -239,6 +248,7 @@
       searchMessage('No tokens matching "' + q + '" have been launched yet.');
     } else {
       searchResults.innerHTML = rows.join("");
+      fillSearchLogos();
     }
   }
 
@@ -355,10 +365,11 @@
     </a>`;
   }
 
-  /* Trending strip: the group's highest market cap tokens in an
-   * auto-scrolling row (the set is duplicated so the loop is seamless;
-   * CSS pauses it on hover/touch). Groups with no tokens never get a
-   * strip — loadGroup replaces their body with a placeholder instead. */
+  /* Trending strip: the group's highest market cap tokens. With fewer
+   * than five tokens there is no loop and each token appears exactly
+   * once, so the card count always matches reality. At five tokens the
+   * desktop row loops seamlessly; clones are hidden on mobile, where
+   * the strip is a swipeable carousel. */
   function renderTrending(chainId) {
     const g = groups.get(chainId);
     const body = groupBody(chainId);
@@ -369,8 +380,10 @@
       .sort((a, b) => (mcapOf(b) > mcapOf(a) ? 1 : mcapOf(b) < mcapOf(a) ? -1 : 0))
       .slice(0, 5);
     const setHtml = top.map((t, i) => trendingCardHtml(g, t, i + 1)).join("");
-    const copies = Math.max(1, Math.ceil(6 / top.length));
-    const half = setHtml.repeat(copies);
+    const shouldLoop = top.length >= 5;
+    const trackHtml = shouldLoop
+      ? setHtml + setHtml.replaceAll('class="trending-card"', 'class="trending-card trending-clone" aria-hidden="true" tabindex="-1"')
+      : setHtml;
     if (!wrap) {
       wrap = document.createElement("div");
       wrap.className = "trending-wrap";
@@ -381,7 +394,7 @@
       '<button type="button" class="trending-arrow" data-dir="-1" aria-label="Previous trending tokens">&#8249;</button>' +
       '<button type="button" class="trending-arrow" data-dir="1" aria-label="Next trending tokens">&#8250;</button>' +
       "</div></div>" +
-      '<div class="trending-viewport"><div class="trending-track">' + half + half + "</div></div>";
+      '<div class="trending-viewport"><div class="trending-track' + (shouldLoop ? "" : " trending-track-static") + '">' + trackHtml + "</div></div>";
     // Prev/next arrows drive the swipeable carousel on small screens.
     wrap.querySelectorAll(".trending-arrow").forEach((btn) => {
       btn.onclick = () => {
@@ -476,10 +489,10 @@
         if (profile) {
           slot.innerHTML = profileChipHtml(creator, profile);
           const img = slot.querySelector("img.creator-avatar");
-          if (img) img.onerror = () => {
+          if (img) setIpfsImage(img, img.dataset.ipfsUri, () => {
             img.outerHTML = '<span class="creator-avatar creator-avatar-letter">' +
               esc((profile.username || "?").charAt(0).toUpperCase()) + "</span>";
-          };
+          });
         } else {
           slot.innerHTML = '<span class="muted">Creator: </span><span class="mono">' + esc(shortAddress(creator)) + "</span>";
         }
@@ -498,8 +511,7 @@
           // The same token can appear in the trending strip and the
           // list; every logo slot for it gets the image.
           body.querySelectorAll('[data-logo-slot="' + t.addr + '"]').forEach((slot) => {
-            slot.innerHTML = '<img class="token-logo" src="' + esc(meta.image) + '" alt="" loading="lazy">';
-            slot.querySelector("img").onerror = () => { slot.innerHTML = tokenLogoPlaceholderHtml(t.symbol); };
+            setTokenLogo(slot, meta, t.symbol);
           });
         }
         const linksHtml = tokenLinksHtml(meta);

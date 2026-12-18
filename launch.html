@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Launch Token</title>
-<link rel="stylesheet" href="style.css?v=20261218c">
+<link rel="stylesheet" href="style.css?v=20261218d">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218c"></script>
-<script src="app.js?v=20261218c"></script>
+<script src="chains.js?v=20261218d"></script>
+<script src="app.js?v=20261218d"></script>
 </head>
 <body>
 <header>
@@ -86,6 +86,7 @@ let signer = null, account = null;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 let imageFile = null;
+let imagePreviewUrl = null;
 (async () => {
   await loadDeployment();
   if (deploymentNotice(document.getElementById("notice"))) {
@@ -126,7 +127,11 @@ document.getElementById("image").onchange = (ev) => {
     return;
   }
   imageFile = file;
-  document.getElementById("imagePreview").src = URL.createObjectURL(file);
+  if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+  imagePreviewUrl = URL.createObjectURL(file);
+  const preview = document.getElementById("imagePreview");
+  preview.onerror = () => { wrap.style.display = "none"; };
+  preview.src = imagePreviewUrl;
   wrap.style.display = "block";
 };
 document.getElementById("connect").onclick = async () => {

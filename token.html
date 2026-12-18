@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Token Details</title>
-<link rel="stylesheet" href="style.css?v=20261218c">
+<link rel="stylesheet" href="style.css?v=20261218d">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218c"></script>
-<script src="app.js?v=20261218c"></script>
+<script src="chains.js?v=20261218d"></script>
+<script src="app.js?v=20261218d"></script>
 <script src="charts.js?v=20261207a"></script>
 </head>
 <body>
@@ -160,10 +160,7 @@ async function refresh() {
   document.getElementById("links").innerHTML = "";
   resolveTokenMetadata(tokenAddr, curve.metadataURI).then((meta) => {
     if (!meta) return;
-    if (meta.image) {
-      logoSlot.innerHTML = '<img class="token-logo" src="' + esc(meta.image) + '" alt="" loading="lazy">';
-      logoSlot.querySelector("img").onerror = () => { logoSlot.innerHTML = tokenLogoPlaceholderHtml(symbol); };
-    }
+    if (meta.image) setTokenLogo(logoSlot, meta, symbol);
     if (meta.description) document.getElementById("description").textContent = meta.description;
     const linksHtml = tokenLinksHtml(meta);
     if (linksHtml) document.getElementById("links").innerHTML = linksHtml;
@@ -182,7 +179,7 @@ async function fillCreatorProfile(creator) {
   if (!profile) return;
   cell.innerHTML = profileChipHtml(creator, profile) + ' <span class="mono muted">' + esc(creator) + "</span>";
   const img = cell.querySelector("img.creator-avatar");
-  if (img) img.onerror = () => { img.remove(); };
+  if (img) setIpfsImage(img, img.dataset.ipfsUri, () => img.remove());
 }
 
 async function updateQuotes() {
