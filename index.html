@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Fair-Launch Launchpad</title>
 <meta name="description" content="PadHaus is a fair-launch launchpad: launching is free, creators set their own trade fee, and fees are frozen per token at launch.">
-<link rel="stylesheet" href="style.css?v=20261218l">
+<link rel="stylesheet" href="style.css?v=20261218m">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218l"></script>
-<script src="app.js?v=20261218l"></script>
-<script src="charts.js?v=20261218l"></script>
+<script src="chains.js?v=20261218m"></script>
+<script src="app.js?v=20261218m"></script>
+<script src="charts.js?v=20261218m"></script>
 </head>
 <body>
 <header>
@@ -228,22 +228,38 @@
     else searchMessage("No PadHaus token found for this address on " + cfg.name + ".");
   }
 
-  function searchByText(q) {
+  async function searchByText(q, seq) {
     const needle = q.toLowerCase();
-    let anyLoaded = false;
+    // Never declare "not found" while any network is still loading:
+    // wait for every group to finish (or fail) first, then answer.
+    const deadline = Date.now() + 30000;
+    for (;;) {
+      if (seq !== searchSeq) return;
+      let pending = false;
+      for (const chainId of PADHAUS_CHAIN_ORDER) {
+        if (!factoryAddressFor(chainId)) continue;
+        const g = groups.get(chainId);
+        if (!g || (!g.complete && !g.failed)) pending = true;
+      }
+      if (!pending || Date.now() > deadline) break;
+      searchMessage("Searching all networks\u2026");
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    if (seq !== searchSeq) return;
     const rows = [];
+    let anyFailed = false;
     for (const chainId of PADHAUS_CHAIN_ORDER) {
       const g = groups.get(chainId);
       if (!g) continue;
-      anyLoaded = true;
+      if (g.failed) anyFailed = true;
       for (const t of g.tokens) {
         if (t.name.toLowerCase().includes(needle) || t.symbol.toLowerCase().includes(needle)) {
           rows.push(searchRowHtml(chainId, t));
         }
       }
     }
-    if (!anyLoaded) {
-      searchMessage("Tokens are still loading. Please try your search again in a moment.");
+    if (!rows.length && anyFailed) {
+      searchMessage("Some networks could not be loaded, so this search may be incomplete. Please try again in a moment.");
     } else if (!rows.length) {
       searchMessage('No tokens matching "' + q + '" have been launched yet.');
     } else {
@@ -268,7 +284,7 @@
       }
       return;
     }
-    searchByText(q);
+    await searchByText(q, seq);
   }
 
   searchBtn.onclick = runSearch;
@@ -576,6 +592,7 @@
       // screen; if it fails or is slow, the cards keep "—" fields.
       scanFactoryEventsFor(chainId, (cache) => applyScan(chainId, cache)).catch(() => {});
     } catch (e) {
+      g.failed = true;
       // Per-chain resilience: a failing RPC only marks its own group,
       // with a retry that re-runs the fallback enumeration.
       body.innerHTML = '<p class="muted">Could not load tokens for this network. <button type="button" class="secondary" data-retry-group="' + chainId + '">Retry</button></p>';

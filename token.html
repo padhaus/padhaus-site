@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Token Details</title>
-<link rel="stylesheet" href="style.css?v=20261218l">
+<link rel="stylesheet" href="style.css?v=20261218m">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218l"></script>
-<script src="app.js?v=20261218l"></script>
-<script src="charts.js?v=20261218l"></script>
+<script src="chains.js?v=20261218m"></script>
+<script src="app.js?v=20261218m"></script>
+<script src="charts.js?v=20261218m"></script>
 </head>
 <body>
 <header>
@@ -287,9 +287,7 @@ document.getElementById("connect").onclick = async () => {
     ({ signer, account } = await connectWallet());
     document.getElementById("acct").textContent = account;
     document.getElementById("disconnect").style.display = "";
-    document.getElementById("buyBtn").disabled = false;
-    document.getElementById("sellBtn").disabled = false;
-    document.getElementById("buybackBtn").disabled = false;
+    if (!tradeInFlight) setTradeButtonsEnabled(true);
     await refresh();
   } catch (e) { document.getElementById("status").textContent = "Failed: " + friendlyErrorMessage(e); }
 };
@@ -302,9 +300,7 @@ window.addEventListener("padhaus:connected", async () => {
   ({ signer, account } = conn);
   document.getElementById("acct").textContent = account;
   document.getElementById("disconnect").style.display = "";
-  document.getElementById("buyBtn").disabled = false;
-  document.getElementById("sellBtn").disabled = false;
-  document.getElementById("buybackBtn").disabled = false;
+  if (!tradeInFlight) setTradeButtonsEnabled(true);
   if (tokenAddr) await refresh();
 });
 window.addEventListener("padhaus:disconnected", () => {
@@ -322,7 +318,59 @@ window.addEventListener("padhaus:disconnected", () => {
 document.getElementById("buyAmount").oninput = updateQuotes;
 document.getElementById("sellAmount").oninput = updateQuotes;
 
-document.getElementById("buyBtn").onclick = async () => {
+
+/* One trade at a time: every write button locks for the whole flow
+ * (signature, broadcast, confirmation, refresh), so a double click
+ * can never send a second buy/sell/claim. A sent tx is confirmed
+ * over the public RPCs as fallback, and a failed page refresh after
+ * success can never overwrite the success status with "Failed". */
+let tradeInFlight = false;
+const TRADE_BTN_IDS = ["buyBtn", "sellBtn", "buybackBtn", "claimCreatorBtn", "claimCommunityBtn"];
+function setTradeButtonsEnabled(enabled) {
+  for (const id of TRADE_BTN_IDS) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !enabled;
+  }
+}
+async function confirmTradeTx(tx, successLabel) {
+  const status = document.getElementById("status");
+  status.textContent = "Sent: " + tx.hash + " \u2014 waiting for confirmation\u2026";
+  let receipt = null;
+  try {
+    const r = await tx.wait();
+    receipt = { status: r && r.status };
+  } catch (_) {
+    // Wallet receipt polling can die with "Failed to fetch" after a
+    // successful broadcast; confirm over the public RPCs instead.
+    try { receipt = await waitForTxReceipt(getActiveChainId(), tx.hash, 120000); } catch (_) {}
+  }
+  if (receipt && (receipt.status === 1 || receipt.status === "0x1")) {
+    status.textContent = successLabel + " Tx: " + tx.hash;
+    try { await refresh(); } catch (_) { /* success stands */ }
+    try { loadChart(); } catch (_) {}
+    return true;
+  }
+  if (receipt && (receipt.status === 0 || receipt.status === "0x0")) {
+    status.textContent = "Transaction reverted on-chain. Tx: " + tx.hash;
+    return false;
+  }
+  const txUrl = explorerTxUrl(getActiveChainId(), tx.hash);
+  status.innerHTML = "Transaction sent: " + tx.hash +
+    ". Confirmation could not be read yet, so do not submit again. Check your wallet activity" +
+    (txUrl ? ' or <a href="' + txUrl + '" target="_blank" rel="noopener">the explorer</a>' : "") + ".";
+  return false;
+}
+async function runTrade(fn) {
+  if (tradeInFlight) return;
+  tradeInFlight = true;
+  setTradeButtonsEnabled(false);
+  try { await fn(); }
+  finally {
+    tradeInFlight = false;
+    setTradeButtonsEnabled(!!account);
+  }
+}
+document.getElementById("buyBtn").onclick = () => runTrade(async () => {
   const status = document.getElementById("status");
   const amt = document.getElementById("buyAmount").value;
   try {
@@ -332,58 +380,44 @@ document.getElementById("buyBtn").onclick = async () => {
     const minOut = out * 99n / 100n; // slippage 1%
     status.textContent = "Waiting for signature…";
     const tx = await factory.buy(tokenAddr, minOut, { value: ethers.parseEther(amt) });
-    status.textContent = "Sent: " + tx.hash + " — waiting for confirmation…";
-    await tx.wait();
-    status.textContent = "Buy successful. Tx: " + tx.hash;
-    await refresh();
-    loadChart();
+    await confirmTradeTx(tx, "Buy successful.");
   } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
-};
+});
 
-document.getElementById("claimCreatorBtn").onclick = async () => {
+document.getElementById("claimCreatorBtn").onclick = () => runTrade(async () => {
   const status = document.getElementById("status");
   try {
     ({ signer, account } = await ensureChainForWrite(null, "claim fees"));
     const factory = getWriteFactory(signer);
     status.textContent = "Waiting for signature\u2026";
     const tx = await factory.claimCreatorFees(tokenAddr);
-    status.textContent = "Sent: " + tx.hash + " \u2014 waiting for confirmation\u2026";
-    await tx.wait();
-    status.textContent = "Creator fees claimed. Tx: " + tx.hash;
-    await refresh();
+    await confirmTradeTx(tx, "Creator fees claimed.");
   } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
-};
+});
 
-document.getElementById("claimCommunityBtn").onclick = async () => {
+document.getElementById("claimCommunityBtn").onclick = () => runTrade(async () => {
   const status = document.getElementById("status");
   try {
     ({ signer, account } = await ensureChainForWrite(null, "claim fees"));
     const factory = getWriteFactory(signer);
     status.textContent = "Waiting for signature\u2026";
     const tx = await factory.claimCommunityFees(tokenAddr);
-    status.textContent = "Sent: " + tx.hash + " \u2014 waiting for confirmation\u2026";
-    await tx.wait();
-    status.textContent = "Community fees claimed. Tx: " + tx.hash;
-    await refresh();
+    await confirmTradeTx(tx, "Community fees claimed.");
   } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
-};
+});
 
-document.getElementById("buybackBtn").onclick = async () => {
+document.getElementById("buybackBtn").onclick = () => runTrade(async () => {
   const status = document.getElementById("status");
   try {
     ({ signer, account } = await ensureChainForWrite(null, "execute the buyback"));
     const factory = getWriteFactory(signer);
     status.textContent = "Waiting for signature…";
     const tx = await factory.executeBuyback(tokenAddr);
-    status.textContent = "Sent: " + tx.hash + " — waiting for confirmation…";
-    await tx.wait();
-    status.textContent = "Buyback executed. Tx: " + tx.hash;
-    await refresh();
-    loadChart();
+    await confirmTradeTx(tx, "Buyback executed.");
   } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
-};
+});
 
-document.getElementById("sellBtn").onclick = async () => {
+document.getElementById("sellBtn").onclick = () => runTrade(async () => {
   const status = document.getElementById("status");
   const amt = document.getElementById("sellAmount").value;
   try {
@@ -402,13 +436,9 @@ document.getElementById("sellBtn").onclick = async () => {
     const minOut = net * 99n / 100n;
     status.textContent = "Waiting for sell signature…";
     const tx = await factory.sell(tokenAddr, amount, minOut);
-    status.textContent = "Sent: " + tx.hash + " — waiting for confirmation…";
-    await tx.wait();
-    status.textContent = "Sell successful. Tx: " + tx.hash;
-    await refresh();
-    loadChart();
+    await confirmTradeTx(tx, "Sell successful.");
   } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
-};
+});
 
 /* ---------- Price chart + volume + recent trades ----------
  * The series comes from charts.js: the token's Buy / Sell /

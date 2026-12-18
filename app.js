@@ -1058,6 +1058,10 @@ function getWriteFactory(signer) {
 
 function fmt(wei, decimals = 18, digits = 6) {
   const v = Number(ethers.formatUnits(wei, decimals));
+  // Spot prices start around 2.9e-9 native/token: rounding those to
+  // 6 fraction digits displayed a live token's price as "0".
+  if (v > 0 && v < 0.000001) return v.toExponential(2);
+  if (v > 0 && v < 0.0001) return v.toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
   return v.toLocaleString("en-US", { maximumFractionDigits: digits });
 }
 
