@@ -93,13 +93,83 @@ function isDeployed() { return !!factoryAddress(); }
  * configuration comes from chains.js alone now. */
 async function loadDeployment() { return null; }
 
+function rpcUrlsFor(chainId) {
+  const cfg = getChain(chainId);
+  if (!cfg) return [];
+  const urls = Array.isArray(cfg.rpcUrls) && cfg.rpcUrls.length ? cfg.rpcUrls : [cfg.rpcUrl];
+  return [...new Set(urls.filter(Boolean))];
+}
+
 function getReadProviderFor(chainId) {
   const cfg = getChain(chainId);
-  if (!cfg || !cfg.rpcUrl) return null; // chain has no public RPC yet (e.g. Zero before mainnet)
+  const urls = rpcUrlsFor(chainId);
+  if (!cfg || !urls.length) return null;
   if (!readProviders.has(chainId)) {
-    readProviders.set(chainId, new ethers.JsonRpcProvider(cfg.rpcUrl));
+    /* General reads stay on the primary RPC. FallbackProvider quorum
+     * behaviour proved unreliable in testing, and the critical path
+     * that must survive a dead endpoint, receipt confirmation after a
+     * signed launch, polls every rpcUrls entry directly below. */
+    readProviders.set(chainId, new ethers.JsonRpcProvider(urls[0], chainId, { staticNetwork: true }));
   }
   return readProviders.get(chainId);
+}
+
+/* Receipt confirmation that does not depend on the wallet's own RPC.
+ * In-app wallet browsers can broadcast a transaction successfully and
+ * then throw a bare "Failed to fetch" while polling for its receipt,
+ * which used to make a live launch look failed and invited a duplicate
+ * resubmit. Poll every public RPC for the chain directly, in rotation,
+ * and only give up after the full window. Returns the raw receipt, or
+ * null when no RPC could confirm it in time (the transaction may still
+ * be live; callers must say so instead of claiming failure). */
+async function fetchReceiptFromRpc(url, hash) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionReceipt", params: [hash] }),
+      signal: ctrl.signal
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return (data && data.result) || null;
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function waitForTxReceipt(chainId, hash, timeoutMs) {
+  const urls = rpcUrlsFor(chainId);
+  const deadline = Date.now() + (timeoutMs || 120000);
+  while (Date.now() < deadline) {
+    for (const url of urls) {
+      const receipt = await fetchReceiptFromRpc(url, hash);
+      if (receipt) return receipt;
+      if (Date.now() >= deadline) break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  return null;
+}
+
+function tokenAddressFromReceipt(receipt, factoryAddr) {
+  if (!receipt || !Array.isArray(receipt.logs)) return null;
+  const topic = ethers.id("TokenCreated(address,address,string,string,string,uint256,uint256,address)");
+  for (const log of receipt.logs) {
+    if (!log || !Array.isArray(log.topics) || log.topics[0] !== topic) continue;
+    if (factoryAddr && String(log.address).toLowerCase() !== String(factoryAddr).toLowerCase()) continue;
+    if (log.topics[1]) return ethers.getAddress("0x" + log.topics[1].slice(-40));
+  }
+  return null;
+}
+
+function explorerTxUrl(chainId, hash) {
+  const cfg = getChain(chainId);
+  return cfg && cfg.explorerUrl ? cfg.explorerUrl + "/tx/" + hash : null;
 }
 
 function getReadProvider() { return getReadProviderFor(activeChainId); }
@@ -319,6 +389,9 @@ function friendlyErrorMessage(e) {
     return "You rejected the request in your wallet. Nothing was sent.";
   }
   const message = (e && (e.shortMessage || e.message)) || "";
+  if (/failed to fetch|networkerror|load failed/i.test(message)) {
+    return "Network connection to the chain failed. Check your wallet activity before trying again, in case the transaction was already sent.";
+  }
   if (/could not coalesce/i.test(message)) {
     return "Something went wrong and nothing was sent. Please try again.";
   }

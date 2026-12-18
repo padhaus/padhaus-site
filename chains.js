@@ -49,6 +49,12 @@ const PADHAUS_CHAINS = {
     accentText: "#111111",
     name: "Robinhood Chain",
     rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
+    rpcUrls: [
+      "https://rpc.mainnet.chain.robinhood.com",
+      "https://robinhood-rpc.publicnode.com",
+      "https://robinhood.drpc.org",
+      "https://robinhood.rpc.pinax.network"
+    ],
     factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
     stakingAddress: null,
     stakingTokenAddress: null,
@@ -65,6 +71,12 @@ const PADHAUS_CHAINS = {
     accentText: "#111111",
     name: "Binance Smart Chain",
     rpcUrl: "https://bsc-dataseed.bnbchain.org",
+    rpcUrls: [
+      "https://bsc-dataseed.bnbchain.org",
+      "https://bsc-dataseed1.bnbchain.org",
+      "https://bsc-rpc.publicnode.com",
+      "https://bsc-dataseed.binance.org"
+    ],
     factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
     stakingAddress: null,
     stakingTokenAddress: null,
@@ -81,6 +93,11 @@ const PADHAUS_CHAINS = {
     accentText: "#ffffff",
     name: "Base Chain",
     rpcUrl: "https://mainnet.base.org",
+    rpcUrls: [
+      "https://mainnet.base.org",
+      "https://base-rpc.publicnode.com",
+      "https://1rpc.io/base"
+    ],
     factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
     stakingAddress: null,
     stakingTokenAddress: null,

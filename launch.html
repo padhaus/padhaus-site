@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Launch Token</title>
-<link rel="stylesheet" href="style.css?v=20261217d">
+<link rel="stylesheet" href="style.css?v=20261218a">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261217d"></script>
-<script src="app.js?v=20261217d"></script>
+<script src="chains.js?v=20261218a"></script>
+<script src="app.js?v=20261218a"></script>
 </head>
 <body>
 <header>
@@ -163,25 +163,30 @@ symbolInput.addEventListener("input", () => {
 });
 document.getElementById("launch").onclick = async () => {
   const status = document.getElementById("status");
+  const launchBtn = document.getElementById("launch");
+  if (launchBtn.disabled) return;
+  launchBtn.disabled = true;
+  let submittedHash = null;
+  let signatureRequested = false;
   const name = document.getElementById("name").value.trim();
   const symbol = document.getElementById("symbol").value.trim().toUpperCase();
   const uri = document.getElementById("uri").value.trim();
   const feePercent = parseFloat(document.getElementById("fee").value);
-  if (!name || !symbol) { status.textContent = "Name and ticker are required."; return; }
+  if (!name || !symbol) { status.textContent = "Name and ticker are required."; launchBtn.disabled = false; return; }
   if (isNaN(feePercent) || feePercent < 0 || feePercent > 5) {
-    status.textContent = "Trade fee must be between 0% and 5%."; return;
+    status.textContent = "Trade fee must be between 0% and 5%."; launchBtn.disabled = false; return;
   }
   const feeBps = Math.round(feePercent * 100);
   const buybackPercent = parseFloat(document.getElementById("buyback").value);
   const communityPercent = parseFloat(document.getElementById("community").value);
   if (isNaN(buybackPercent) || buybackPercent < 0 || buybackPercent > 50) {
-    status.textContent = "Buyback must be between 0% and 50% of your creator share."; return;
+    status.textContent = "Buyback must be between 0% and 50% of your creator share."; launchBtn.disabled = false; return;
   }
   if (isNaN(communityPercent) || communityPercent < 0 || communityPercent > 50) {
-    status.textContent = "Community share must be between 0% and 50% of your creator share."; return;
+    status.textContent = "Community share must be between 0% and 50% of your creator share."; launchBtn.disabled = false; return;
   }
   if (buybackPercent + communityPercent > 100) {
-    status.textContent = "Buyback + community together cannot exceed 100% of your creator share."; return;
+    status.textContent = "Buyback + community together cannot exceed 100% of your creator share."; launchBtn.disabled = false; return;
   }
   const buybackBps = Math.round(buybackPercent * 100);
   const communityBps = Math.round(communityPercent * 100);
@@ -189,14 +194,14 @@ document.getElementById("launch").onclick = async () => {
   if (communityBps > 0) {
     communityWallet = document.getElementById("communityWallet").value.trim();
     if (!ethers.isAddress(communityWallet)) {
-      status.textContent = "A valid community wallet address is required when the community share is above 0%."; return;
+      status.textContent = "A valid community wallet address is required when the community share is above 0%."; launchBtn.disabled = false; return;
     }
   }
   const initialBuyRaw = document.getElementById("initialBuy").value.trim();
   let initialBuyValue = 0n;
   if (initialBuyRaw) {
     if (isNaN(Number(initialBuyRaw)) || Number(initialBuyRaw) < 0) {
-      status.textContent = "Initial buy must be a valid amount (0 or more)."; return;
+      status.textContent = "Initial buy must be a valid amount (0 or more)."; launchBtn.disabled = false; return;
     }
     if (Number(initialBuyRaw) > 0) initialBuyValue = ethers.parseEther(initialBuyRaw);
   }
@@ -261,15 +266,64 @@ document.getElementById("launch").onclick = async () => {
       }
     }
     status.textContent = "Waiting for wallet signature…";
+    signatureRequested = true;
     const tx = await getWriteFactory(signer).createToken(name, symbol, finalUri, feeBps, buybackBps, communityBps, communityWallet, { value: initialBuyValue });
-    status.textContent = "Transaction sent: " + tx.hash + " — waiting for confirmation…";
-    const receipt = await tx.wait();
-    const count = Number(await getReadFactory().tokenCount());
-    const addr = await getReadFactory().allTokens(count - 1);
-    const tokenUrl = "token.html?address=" + addr + "&chain=" + getActiveChainId();
+    submittedHash = tx.hash;
+    const chainId = getActiveChainId();
+    const txUrl = explorerTxUrl(chainId, submittedHash);
+    status.innerHTML = "Transaction sent: " + submittedHash + " — waiting for confirmation…" +
+      (txUrl ? ' · <a href="' + txUrl + '" target="_blank" rel="noopener">View transaction</a>' : "");
+    /* Confirmation runs over the public RPCs, never only through the
+     * wallet: a wallet browser can broadcast fine and then fail its own
+     * receipt polling with "Failed to fetch" (observed in TokenPocket
+     * 2026-12-18, where the launch was live on-chain twice while the
+     * page said Failed). Once a hash exists this flow must never report
+     * failure or invite a resubmit. */
+    const receipt = await waitForTxReceipt(chainId, submittedHash, 120000);
+    if (!receipt) {
+      status.innerHTML = "Transaction sent: " + submittedHash +
+        ". Confirmation could not be read from the network yet, so do not submit again. " +
+        "Check the transaction in your wallet activity" +
+        (txUrl ? ' or <a href="' + txUrl + '" target="_blank" rel="noopener">on the explorer</a>' : "") +
+        ", then reload this page.";
+      return;
+    }
+    if (receipt.status === "0x0" || receipt.status === 0) {
+      launchBtn.disabled = false;
+      status.textContent = "Transaction reverted on-chain, so no token was created. Transaction: " + submittedHash;
+      return;
+    }
+    let addr = tokenAddressFromReceipt(receipt, factoryAddress());
+    if (!addr) {
+      try {
+        const count = Number(await getReadFactory().tokenCount());
+        addr = await getReadFactory().allTokens(count - 1);
+      } catch (_) { /* token address lookup is best-effort after a live tx */ }
+    }
+    if (!addr) {
+      status.innerHTML = "Token launch confirmed. Transaction: " + submittedHash +
+        ". The token address could not be read yet, so do not submit again. " +
+        (txUrl ? '<a href="' + txUrl + '" target="_blank" rel="noopener">View transaction</a>' : "Check your wallet activity.");
+      return;
+    }
+    const tokenUrl = "token.html?address=" + addr + "&chain=" + chainId;
     status.innerHTML = 'Token is live: <span class="mono">' + addr + '</span> · <a href="' + tokenUrl + '">View details</a> · Opening your token page\u2026';
     setTimeout(() => { location.href = tokenUrl; }, 2500);
-  } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
+  } catch (e) {
+    if (submittedHash) {
+      const txUrl = explorerTxUrl(getActiveChainId(), submittedHash);
+      status.innerHTML = "Transaction sent: " + submittedHash +
+        ". Confirmation could not be read, so do not submit again. Check your wallet activity" +
+        (txUrl ? ' or <a href="' + txUrl + '" target="_blank" rel="noopener">the explorer</a>' : "") + ".";
+      return;
+    }
+    launchBtn.disabled = false;
+    if (signatureRequested && /failed to fetch|networkerror|load failed/i.test((e && e.message) || "")) {
+      status.textContent = "The wallet connection failed after confirmation. The launch may already have been sent, so check your wallet activity before trying again. Do not submit twice.";
+      return;
+    }
+    status.textContent = "Failed: " + friendlyErrorMessage(e);
+  }
 };
 </script>
 </body>
