@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Launch Token</title>
-<link rel="stylesheet" href="style.css?v=20261218a">
+<link rel="stylesheet" href="style.css?v=20261218b">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218a"></script>
-<script src="app.js?v=20261218a"></script>
+<script src="chains.js?v=20261218b"></script>
+<script src="app.js?v=20261218b"></script>
 </head>
 <body>
 <header>
@@ -167,6 +167,7 @@ document.getElementById("launch").onclick = async () => {
   if (launchBtn.disabled) return;
   launchBtn.disabled = true;
   let submittedHash = null;
+  let submittedChainId = getActiveChainId();
   let signatureRequested = false;
   const name = document.getElementById("name").value.trim();
   const symbol = document.getElementById("symbol").value.trim().toUpperCase();
@@ -209,6 +210,7 @@ document.getElementById("launch").onclick = async () => {
     // Hard chain guard (app.js): the wallet must be on the selected
     // chain before anything is uploaded or submitted.
     ({ signer, account } = await ensureChainForWrite(null, "launch"));
+    submittedChainId = getActiveChainId();
     // Precedence: a manually entered Metadata URI wins outright — no
     // metadata JSON is built and nothing is uploaded. Otherwise, when any
     // metadata input is present (image, description, or a project link),
@@ -252,6 +254,7 @@ document.getElementById("launch").onclick = async () => {
       // before declaring the launch unpreparable.
       try {
         ({ signer, account } = await ensureChainForWrite(null, "launch"));
+        submittedChainId = getActiveChainId();
         await new Promise((resolve) => setTimeout(resolve, 2000));
         await estimateLaunch();
       } catch (retryErr) {
@@ -269,7 +272,7 @@ document.getElementById("launch").onclick = async () => {
     signatureRequested = true;
     const tx = await getWriteFactory(signer).createToken(name, symbol, finalUri, feeBps, buybackBps, communityBps, communityWallet, { value: initialBuyValue });
     submittedHash = tx.hash;
-    const chainId = getActiveChainId();
+    const chainId = submittedChainId;
     const txUrl = explorerTxUrl(chainId, submittedHash);
     status.innerHTML = "Transaction sent: " + submittedHash + " — waiting for confirmation…" +
       (txUrl ? ' · <a href="' + txUrl + '" target="_blank" rel="noopener">View transaction</a>' : "");
@@ -278,8 +281,22 @@ document.getElementById("launch").onclick = async () => {
      * receipt polling with "Failed to fetch" (observed in TokenPocket
      * 2026-12-18, where the launch was live on-chain twice while the
      * page said Failed). Once a hash exists this flow must never report
-     * failure or invite a resubmit. */
-    const receipt = await waitForTxReceipt(chainId, submittedHash, 120000);
+     * failure or invite a resubmit. Keep confirming in the background
+     * for up to ten minutes, then go straight to the new token's chart
+     * page as soon as its address is parsed from TokenCreated. The
+     * launch button stays disabled throughout, so the redirect cannot
+     * be raced by a duplicate submit. */
+    const confirmDeadline = Date.now() + 600000;
+    let receipt = null;
+    while (!receipt && Date.now() < confirmDeadline) {
+      receipt = await waitForTxReceipt(chainId, submittedHash, Math.min(120000, confirmDeadline - Date.now()));
+      if (!receipt && Date.now() < confirmDeadline) {
+        status.innerHTML = "Transaction sent: " + submittedHash +
+          ". Still waiting for network confirmation, so do not submit again. " +
+          "This page will open your token automatically" +
+          (txUrl ? ' · <a href="' + txUrl + '" target="_blank" rel="noopener">View transaction</a>' : "") + ".";
+      }
+    }
     if (!receipt) {
       status.innerHTML = "Transaction sent: " + submittedHash +
         ". Confirmation could not be read from the network yet, so do not submit again. " +
@@ -293,11 +310,19 @@ document.getElementById("launch").onclick = async () => {
       status.textContent = "Transaction reverted on-chain, so no token was created. Transaction: " + submittedHash;
       return;
     }
-    let addr = tokenAddressFromReceipt(receipt, factoryAddress());
+    let addr = tokenAddressFromReceipt(receipt, factoryAddressFor(chainId));
     if (!addr) {
+      /* Best-effort fallback only, on the launch chain (never whatever
+       * chain happens to be selected later), and only accept the newest
+       * token when its creator is this wallet. */
       try {
-        const count = Number(await getReadFactory().tokenCount());
-        addr = await getReadFactory().allTokens(count - 1);
+        const readFactory = getReadFactoryFor(chainId);
+        const count = Number(await readFactory.tokenCount());
+        if (count > 0) {
+          const candidate = await readFactory.allTokens(count - 1);
+          const curve = await readFactory.getCurve(candidate);
+          if (account && String(curve.creator).toLowerCase() === String(account).toLowerCase()) addr = candidate;
+        }
       } catch (_) { /* token address lookup is best-effort after a live tx */ }
     }
     if (!addr) {
@@ -306,12 +331,16 @@ document.getElementById("launch").onclick = async () => {
         (txUrl ? '<a href="' + txUrl + '" target="_blank" rel="noopener">View transaction</a>' : "Check your wallet activity.");
       return;
     }
-    const tokenUrl = "token.html?address=" + addr + "&chain=" + chainId;
+    const tokenUrl = new URL(
+      "token.html?address=" + encodeURIComponent(addr) + "&chain=" + encodeURIComponent(chainId),
+      location.href
+    ).toString();
     status.innerHTML = 'Token is live: <span class="mono">' + addr + '</span> · <a href="' + tokenUrl + '">View details</a> · Opening your token page\u2026';
-    setTimeout(() => { location.href = tokenUrl; }, 2500);
+    location.assign(tokenUrl);
+    return;
   } catch (e) {
     if (submittedHash) {
-      const txUrl = explorerTxUrl(getActiveChainId(), submittedHash);
+      const txUrl = explorerTxUrl(submittedChainId, submittedHash);
       status.innerHTML = "Transaction sent: " + submittedHash +
         ". Confirmation could not be read, so do not submit again. Check your wallet activity" +
         (txUrl ? ' or <a href="' + txUrl + '" target="_blank" rel="noopener">the explorer</a>' : "") + ".";
