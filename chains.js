@@ -116,4 +116,19 @@ const PADHAUS_DEFAULT_CHAIN_ID = 4663;
 /* Tokens hidden from the site's listings. They still exist on-chain;
  * the web simply never displays them. Keys are chain ids, values are
  * lowercase token addresses. */
-const PADHAUS_HIDDEN_TOKENS = {};
+const PADHAUS_HIDDEN_TOKENS = {
+  // Duplicate Hugemon Protocol ($HGN) created when a successful launch
+  // looked failed in the wallet browser. The first launch below is the
+  // official one Ahmad chose; this second contract still exists on-chain
+  // (contracts cannot be deleted) but is hidden everywhere on the site.
+  4663: ["0xa8a7d6d18b7433b28cd3ba154f7eb8de333f681d"]
+};
+
+/* Direct links to a hidden duplicate land on the official token instead
+ * of showing a second, competing page for the same launch. */
+const PADHAUS_HIDDEN_TOKEN_REDIRECTS = {
+  4663: {
+    "0xa8a7d6d18b7433b28cd3ba154f7eb8de333f681d":
+      "0xaac0962f9663060f2d763035e6302d116021e5a4"
+  }
+};
