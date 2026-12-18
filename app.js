@@ -188,6 +188,181 @@ function getReadTokenFor(tokenAddr, chainId) {
 
 function getReadToken(tokenAddr) { return getReadTokenFor(tokenAddr, activeChainId); }
 
+/* ---------- Factory token reads (homepage + profile) ----------
+ * A wallet's launches are read from each factory's allTokens list and
+ * matched on getCurve().creator. This must not depend on one RPC: in
+ * in-app wallet browsers the primary endpoint can throw a bare
+ * "Failed to fetch" (the same failure that once made a successful
+ * launch look failed), and a single-RPC scan then silently reported
+ * "No tokens launched" for a wallet that had just deployed. So every
+ * chain is scanned in parallel, each chain walks its fallback RPC
+ * list until one endpoint completes the whole scan, every read has a
+ * timeout so a hung endpoint cannot stall the page, and a chain that
+ * no endpoint could read is reported as unread, never as empty. */
+const FACTORY_IFACE = new ethers.Interface(FACTORY_ABI);
+const ERC20_IFACE = new ethers.Interface(ERC20_ABI);
+
+async function rpcEthCall(url, to, data, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 6000);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 1, method: "eth_call",
+        params: [{ to, data }, "latest"]
+      }),
+      signal: ctrl.signal
+    });
+    if (!res.ok) throw new Error("RPC HTTP " + res.status);
+    const payload = await res.json();
+    if (!payload || payload.error || typeof payload.result !== "string") {
+      throw new Error("RPC eth_call failed");
+    }
+    return payload.result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* Batched eth_call: one HTTP request for many reads. In-app wallet
+ * browsers make every request expensive, and enumerating a factory
+ * token by token was dozens of them. Falls back to individual calls
+ * when an endpoint does not answer batches properly. */
+async function rpcEthCallBatch(url, calls, timeoutMs) {
+  if (!calls.length) return [];
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 8000);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(calls.map((c, i) => ({
+        jsonrpc: "2.0", id: i, method: "eth_call",
+        params: [{ to: c.to, data: c.data }, "latest"]
+      }))),
+      signal: ctrl.signal
+    });
+    if (!res.ok) throw new Error("RPC HTTP " + res.status);
+    const payload = await res.json();
+    if (!Array.isArray(payload)) throw new Error("RPC batch unsupported");
+    const byId = new Map(payload.map((r) => [r && r.id, r]));
+    return calls.map((_, i) => {
+      const r = byId.get(i);
+      if (!r || r.error || typeof r.result !== "string") throw new Error("RPC batch call failed");
+      return r.result;
+    });
+  } catch (e) {
+    if (e && /batch/.test(e.message || "")) {
+      return Promise.all(calls.map((c) => rpcEthCall(url, c.to, c.data, timeoutMs)));
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function factoryRead(url, factoryAddr, fn, args) {
+  const raw = await rpcEthCall(url, factoryAddr, FACTORY_IFACE.encodeFunctionData(fn, args || []));
+  return FACTORY_IFACE.decodeFunctionResult(fn, raw);
+}
+
+async function tokenRead(url, tokenAddr, fn) {
+  const raw = await rpcEthCall(url, tokenAddr, ERC20_IFACE.encodeFunctionData(fn, []));
+  return ERC20_IFACE.decodeFunctionResult(fn, raw)[0];
+}
+
+/* Every token on one chain's factory, read through the first RPC
+ * endpoint that completes the whole enumeration. Homepage discovery
+ * and profile scans share this so neither can be blanked by one dead
+ * endpoint in an in-app wallet browser. */
+async function loadChainTokens(chainId) {
+  const factoryAddr = factoryAddressFor(chainId);
+  if (!factoryAddr) return { chainId, tokens: [], threshold: 0n, complete: true, rpcUrl: null };
+  const hidden = PADHAUS_HIDDEN_TOKENS[chainId] || [];
+  let lastError = null;
+  for (const url of rpcUrlsFor(chainId)) {
+    try {
+      const head = await rpcEthCallBatch(url, [
+        { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("tokenCount", []) },
+        { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("graduationThreshold", []) }
+      ]);
+      const count = Number(FACTORY_IFACE.decodeFunctionResult("tokenCount", head[0])[0]);
+      const threshold = FACTORY_IFACE.decodeFunctionResult("graduationThreshold", head[1])[0];
+      const addrRaws = await rpcEthCallBatch(url, Array.from({ length: count }, (_, i) => ({
+        to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("allTokens", [i])
+      })));
+      const entries = addrRaws
+        .map((raw, i) => ({ index: i, addr: FACTORY_IFACE.decodeFunctionResult("allTokens", raw)[0] }))
+        .filter((e) => !hidden.includes(String(e.addr).toLowerCase()));
+      const detailCalls = [];
+      for (const e of entries) {
+        detailCalls.push(
+          { to: e.addr, data: ERC20_IFACE.encodeFunctionData("name", []) },
+          { to: e.addr, data: ERC20_IFACE.encodeFunctionData("symbol", []) },
+          { to: e.addr, data: ERC20_IFACE.encodeFunctionData("totalSupply", []) },
+          { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("spotPrice", [e.addr]) },
+          { to: factoryAddr, data: FACTORY_IFACE.encodeFunctionData("getCurve", [e.addr]) }
+        );
+      }
+      const details = await rpcEthCallBatch(url, detailCalls);
+      const tokens = entries.map((e, k) => {
+        const d = details.slice(k * 5, k * 5 + 5);
+        return {
+          chainId, index: e.index, addr: e.addr,
+          name: ERC20_IFACE.decodeFunctionResult("name", d[0])[0],
+          symbol: ERC20_IFACE.decodeFunctionResult("symbol", d[1])[0],
+          supply: ERC20_IFACE.decodeFunctionResult("totalSupply", d[2])[0],
+          price: FACTORY_IFACE.decodeFunctionResult("spotPrice", d[3])[0],
+          curve: FACTORY_IFACE.decodeFunctionResult("getCurve", d[4])[0],
+          createdBlock: null, createdAt: null, volumeWei: 0n, trades: 0,
+          lastBlock: null, lastAt: null, scanned: false
+        };
+      });
+      return { chainId, tokens, threshold, complete: true, rpcUrl: url };
+    } catch (e) {
+      lastError = e; /* next endpoint gets the whole enumeration */
+    }
+  }
+  return { chainId, tokens: [], threshold: 0n, complete: false, rpcUrl: null, error: lastError };
+}
+
+async function scanChainDeployedTokens(chainId, address) {
+  const factoryAddr = factoryAddressFor(chainId);
+  const wanted = String(address || "").toLowerCase();
+  if (!factoryAddr || !wanted) return { chainId, tokens: [], complete: true };
+  const loaded = await loadChainTokens(chainId);
+  const mine = loaded.tokens.filter(
+    (t) => String(t.curve.creator).toLowerCase() === wanted
+  );
+  const tokens = await Promise.all(mine.map(async (t) => {
+    let fees = 0n;
+    if (loaded.rpcUrl) {
+      try {
+        fees = (await factoryRead(loaded.rpcUrl, factoryAddr, "creatorFees", [t.addr]))[0];
+      } catch (_) { /* fees are decoration; the token still lists */ }
+    }
+    return {
+      chainId, index: t.index, addr: t.addr, name: t.name, symbol: t.symbol,
+      metadataURI: t.curve.metadataURI, fees
+    };
+  }));
+  return { chainId, tokens, complete: loaded.complete, error: loaded.error };
+}
+
+async function scanDeployedTokens(address) {
+  const results = await Promise.all(
+    PADHAUS_CHAIN_ORDER.map((chainId) => scanChainDeployedTokens(chainId, address))
+  );
+  const order = new Map(PADHAUS_CHAIN_ORDER.map((chainId, i) => [chainId, i]));
+  const tokens = results
+    .flatMap((r) => r.tokens)
+    .sort((a, b) => (order.get(a.chainId) - order.get(b.chainId)) || (a.index - b.index));
+  const unreadChains = results.filter((r) => !r.complete).map((r) => r.chainId);
+  return { tokens, unreadChains };
+}
+
 /* ---------- Staking (PhausStaking) ---------- */
 
 function stakingAddressFor(chainId) {

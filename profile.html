@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Deployer Profile</title>
 <meta name="description" content="PadHaus deployer profiles: the launches behind a wallet, across every PadHaus network.">
-<link rel="stylesheet" href="style.css?v=20261218b">
+<link rel="stylesheet" href="style.css?v=20261218c">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218b"></script>
-<script src="app.js?v=20261218b"></script>
+<script src="chains.js?v=20261218c"></script>
+<script src="app.js?v=20261218c"></script>
 </head>
 <body>
 <header>
@@ -130,35 +130,37 @@ async function claimProfileFees(btn) {
   }
 }
 
+let tokenScanSeq = 0;
 async function loadTokens() {
+  const seq = ++tokenScanSeq;
   const listEl = document.getElementById("tokenList");
   const statsEl = document.getElementById("tokenStats");
   if (!listEl || !viewedAddress) return;
-  const found = [];
-  const networks = new Set();
-  const scanChains = [...PADHAUS_CHAIN_ORDER];
-  for (const chainId of scanChains) {
-    if (!factoryAddressFor(chainId)) continue;
-    try {
-      const factory = getReadFactoryFor(chainId);
-      const count = Number(await factory.tokenCount());
-      for (let i = 0; i < count; i++) {
-        const addr = await factory.allTokens(i);
-        const curve = await factory.getCurve(addr);
-        if (String(curve.creator).toLowerCase() !== viewedAddress) continue;
-        const token = getReadTokenFor(addr, chainId);
-        const [name, symbol, fees] = await Promise.all([token.name(), token.symbol(), factory.creatorFees(addr)]);
-        found.push({ chainId, addr, name, symbol, metadataURI: curve.metadataURI, fees });
-        networks.add(chainId);
-      }
-    } catch (_) { /* a failing network only skips its own launches */ }
-  }
-  if (!document.getElementById("tokenList")) return; // the view changed meanwhile
-  const totalFees = found.reduce((acc, t) => acc + t.fees, 0n);
-  statsEl.textContent = found.length
-    ? "Deployed " + found.length + (found.length === 1 ? " time" : " times") + " \u2014 " + found.length + (found.length === 1 ? " token" : " tokens") + " launched across " + networks.size + (networks.size === 1 ? " network" : " networks") + "." + (totalFees > 0n ? " Creator fees are listed per token below." : "")
-    : "No tokens launched from this wallet yet.";
-  listEl.innerHTML = found.map((t) =>
+  const viewing = viewedAddress;
+  statsEl.textContent = "Scanning every network\u2026";
+  const { tokens: found, unreadChains } = await scanDeployedTokens(viewing);
+  if (seq !== tokenScanSeq || viewing !== viewedAddress) return; // a newer scan owns the view
+  const currentListEl = document.getElementById("tokenList");
+  const currentStatsEl = document.getElementById("tokenStats");
+  if (!currentListEl || !currentStatsEl) return;
+  const networks = new Set(found.map((t) => t.chainId));
+  const unreadNote = unreadChains.length
+    ? " Could not read " + unreadChains.map((id) => getChain(id).name).join(", ") + " right now \u2014 tap Refresh to try again."
+    : "";
+  currentStatsEl.innerHTML = "";
+  const statsText = document.createElement("span");
+  statsText.textContent = found.length
+    ? "Deployed " + found.length + (found.length === 1 ? " time" : " times") + " \u2014 " + found.length + (found.length === 1 ? " token" : " tokens") + " launched across " + networks.size + (networks.size === 1 ? " network" : " networks") + "." + (found.some((t) => t.fees > 0n) ? " Creator fees are listed per token below." : "") + unreadNote
+    : (unreadChains.length
+      ? "Could not read every network right now, so this list may be incomplete." + unreadNote
+      : "No tokens launched from this wallet yet.");
+  currentStatsEl.appendChild(statsText);
+  const refreshBtn = document.createElement("button");
+  refreshBtn.className = "secondary";
+  refreshBtn.textContent = "Refresh";
+  refreshBtn.onclick = () => loadTokens();
+  currentStatsEl.append(" ", refreshBtn);
+  currentListEl.innerHTML = found.map((t) =>
     '<div class="card profile-token-row">' +
       '<div class="logo-slot" data-logo-slot="' + t.addr + '">' + tokenLogoPlaceholderHtml(t.symbol) + "</div>" +
       '<div class="card-title"><h3>' + esc(t.name) + ' <span class="muted">($' + esc(t.symbol) + ")</span></h3>" +
@@ -169,13 +171,13 @@ async function loadTokens() {
       '<a href="token.html?address=' + t.addr + "&chain=" + t.chainId + '"><button class="secondary">Details / Trade</button></a></span>' +
     "</div>"
   ).join("");
-  listEl.querySelectorAll(".claim-fees-btn").forEach((btn) => {
+  currentListEl.querySelectorAll(".claim-fees-btn").forEach((btn) => {
     btn.onclick = () => claimProfileFees(btn);
   });
   for (const t of found) {
     resolveTokenMetadata(t.addr, t.metadataURI).then((meta) => {
       if (!meta || !meta.image) return;
-      const slot = listEl.querySelector('[data-logo-slot="' + t.addr + '"]');
+      const slot = currentListEl.querySelector('[data-logo-slot="' + t.addr + '"]');
       if (slot) {
         slot.innerHTML = '<img class="token-logo" src="' + esc(meta.image) + '" alt="" loading="lazy">';
         slot.querySelector("img").onerror = () => { slot.innerHTML = tokenLogoPlaceholderHtml(t.symbol); };

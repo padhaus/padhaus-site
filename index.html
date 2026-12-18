@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Fair-Launch Launchpad</title>
 <meta name="description" content="PadHaus is a fair-launch launchpad: launching is free, creators set their own trade fee, and fees are frozen per token at launch.">
-<link rel="stylesheet" href="style.css?v=20261218b">
+<link rel="stylesheet" href="style.css?v=20261218c">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218b"></script>
-<script src="app.js?v=20261218b"></script>
+<script src="chains.js?v=20261218c"></script>
+<script src="app.js?v=20261218c"></script>
 <script src="charts.js?v=20261207a"></script>
 </head>
 <body>
@@ -207,21 +207,16 @@
       else searchMessage("No PadHaus token found for this address on " + cfg.name + ".");
       return;
     }
-    // The group is still loading: enumerate the factory directly.
-    const factory = getReadFactoryFor(chainId);
+    // The group is still loading: enumerate the factory directly,
+    // through whichever RPC endpoint answers (loadChainTokens walks
+    // the fallback list, so one dead endpoint cannot blank search).
     searchMessage("Searching " + cfg.name + "…");
-    const count = Number(await factory.tokenCount());
-    for (let i = 0; i < count; i++) {
-      const addr = await factory.allTokens(i);
-      if (addr.toLowerCase() !== target) continue;
-      const token = getReadTokenFor(addr, chainId);
-      const [name, symbol] = await Promise.all([token.name(), token.symbol()]);
-      if (seq !== searchSeq) return;
-      searchResults.innerHTML = searchRowHtml(chainId, { addr, name, symbol });
-      return;
-    }
+    const loaded = await loadChainTokens(chainId);
     if (seq !== searchSeq) return;
-    searchMessage("No PadHaus token found for this address on " + cfg.name + ".");
+    if (!loaded.complete) throw loaded.error || new Error("network unread");
+    const hit = loaded.tokens.find((t) => t.addr.toLowerCase() === target);
+    if (hit) searchResults.innerHTML = searchRowHtml(chainId, hit);
+    else searchMessage("No PadHaus token found for this address on " + cfg.name + ".");
   }
 
   function searchByText(q) {
@@ -552,28 +547,12 @@
     const g = { cfg, tokens: [], threshold: 0n };
     groups.set(chainId, g);
     try {
-      const factory = getReadFactoryFor(chainId);
-      const count = Number(await factory.tokenCount());
-      if (count === 0) {
-        g.complete = true;
-        body.innerHTML = '<p class="muted">No tokens launched on this network yet. <a href="launch.html?chain=' + chainId + '">Launch the first one</a>.</p>';
-        return;
-      }
-      g.threshold = await factory.graduationThreshold();
-      const hidden = (PADHAUS_HIDDEN_TOKENS[chainId] || []);
-      for (let i = 0; i < count; i++) {
-        const addr = await factory.allTokens(i);
-        if (hidden.includes(addr.toLowerCase())) continue;
-        const token = getReadTokenFor(addr, chainId);
-        const [name, symbol, supply, price, curve] = await Promise.all([
-          token.name(), token.symbol(), token.totalSupply(), factory.spotPrice(addr), factory.getCurve(addr)
-        ]);
-        g.tokens.push({
-          index: i, addr, name, symbol, supply, price, curve,
-          createdBlock: null, createdAt: null, volumeWei: 0n, trades: 0,
-          lastBlock: null, lastAt: null, scanned: false
-        });
-      }
+      // Fallback-RPC enumeration: one dead endpoint in an in-app
+      // wallet browser must not blank this network's section.
+      const loaded = await loadChainTokens(chainId);
+      if (!loaded.complete) throw loaded.error || new Error("network unread");
+      g.tokens = loaded.tokens;
+      g.threshold = loaded.threshold;
       g.complete = true; // the enumeration above is final for this group
       if (!g.tokens.length) {
         body.innerHTML = '<p class="muted">No tokens launched on this network yet. <a href="launch.html?chain=' + chainId + '">Launch the first one</a>.</p>';
@@ -585,8 +564,14 @@
       // screen; if it fails or is slow, the cards keep "—" fields.
       scanFactoryEventsFor(chainId, (cache) => applyScan(chainId, cache)).catch(() => {});
     } catch (e) {
-      // Per-chain resilience: a failing RPC only marks its own group.
-      body.innerHTML = '<p class="muted">Could not load tokens for this network. Please try again later.</p>';
+      // Per-chain resilience: a failing RPC only marks its own group,
+      // with a retry that re-runs the fallback enumeration.
+      body.innerHTML = '<p class="muted">Could not load tokens for this network. <button type="button" class="secondary" data-retry-group="' + chainId + '">Retry</button></p>';
+      const retry = body.querySelector("[data-retry-group]");
+      if (retry) retry.onclick = () => {
+        body.innerHTML = '<p class="muted">Loading…</p>';
+        loadGroup(chainId);
+      };
     }
   }
 
