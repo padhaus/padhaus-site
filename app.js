@@ -10,6 +10,41 @@
  * A chain whose factoryAddress is null = not deployed yet: the UI marks it
  * "not deployed yet" and disables all write actions.
  */
+/* Official PadHaus deployer profile preset. The profile API requires a
+ * wallet signature to store a profile; this preset makes the official
+ * PHAUS deployer display correctly on the website without signing or
+ * spending. A later signed API profile is merged over these defaults. */
+const OFFICIAL_PADHAUS_PROFILE = Object.freeze({
+  address: "0x64490f8a9995acd7340e35eaab7c5674a4e4fc6b",
+  username: "padhaus",
+  displayName: "PadHaus",
+  bio: "Fair launch launchpad on Robinhood Chain, Base Chain, and Binance Smart Chain. $PHAUS launches Dec 21, 15:00 UTC on padhaus.fun.",
+  xHandle: "padhaus",
+  website: "https://padhaus.fun",
+  avatar: "logo-mark.png",
+  cover: ""
+});
+function officialProfileForAddress(address) {
+  return String(address || "").toLowerCase() === OFFICIAL_PADHAUS_PROFILE.address
+    ? { ...OFFICIAL_PADHAUS_PROFILE }
+    : null;
+}
+function officialProfileForUsername(username) {
+  return String(username || "").trim().toLowerCase() === OFFICIAL_PADHAUS_PROFILE.username
+    ? { ...OFFICIAL_PADHAUS_PROFILE }
+    : null;
+}
+function mergeOfficialProfile(address, profile) {
+  const preset = officialProfileForAddress(address || (profile && profile.address));
+  if (!preset) return profile || null;
+  if (!profile) return preset;
+  const merged = { ...preset, ...profile };
+  for (const key of ["username", "displayName", "bio", "xHandle", "website", "avatar"]) {
+    if (!merged[key]) merged[key] = preset[key];
+  }
+  return merged;
+}
+
 const FACTORY_ABI = [
   "function tokenCount() view returns (uint256)",
   "function allTokens(uint256) view returns (address)",
@@ -1454,7 +1489,7 @@ function ipfsUrls(uri) {
   const path = ipfsPath(uri);
   if (path) return IPFS_GATEWAYS.map((gateway) => gateway + path);
   const u = uri ? String(uri).trim() : "";
-  return (u.startsWith("http://") || u.startsWith("https://")) ? [u] : [];
+  return (u.startsWith("http://") || u.startsWith("https://") || u === "logo-mark.png") ? [u] : [];
 }
 
 function ipfsToHttp(uri) {
@@ -1913,8 +1948,9 @@ async function fetchProfiles(addresses) {
   const misses = [];
   for (const addr of wanted) {
     const hit = cache[addr];
-    if (hit && now - hit.t < PROFILE_CACHE_TTL_MS) result.set(addr, hit.p);
-    else misses.push(addr);
+    if (addr !== OFFICIAL_PADHAUS_PROFILE.address && hit && now - hit.t < PROFILE_CACHE_TTL_MS) {
+      result.set(addr, hit.p);
+    } else misses.push(addr);
   }
   if (misses.length) {
     try {
@@ -1922,15 +1958,15 @@ async function fetchProfiles(addresses) {
       if (res.ok) {
         const data = await res.json();
         for (const addr of misses) {
-          const p = (data && data.profiles && data.profiles[addr]) || null;
+          const p = mergeOfficialProfile(addr, (data && data.profiles && data.profiles[addr]) || null);
           result.set(addr, p);
           cache[addr] = { p, t: now };
         }
       } else {
-        for (const addr of misses) result.set(addr, null);
+        for (const addr of misses) result.set(addr, officialProfileForAddress(addr));
       }
     } catch (_) {
-      for (const addr of misses) result.set(addr, null);
+      for (const addr of misses) result.set(addr, officialProfileForAddress(addr));
     }
     saveProfileCache(cache);
   }
@@ -1944,24 +1980,27 @@ async function fetchProfiles(addresses) {
 async function fetchProfileByAddress(address) {
   try {
     const res = await fetchJsonWithTimeout(PADHAUS_PROFILE_API + "?address=" + encodeURIComponent(address));
-    if (res.status === 404) return { profile: null, serviceDown: false };
-    if (!res.ok) return { profile: null, serviceDown: true };
+    if (res.status === 404) return { profile: officialProfileForAddress(address), serviceDown: false };
+    if (!res.ok) return { profile: officialProfileForAddress(address), serviceDown: !officialProfileForAddress(address) };
     const data = await res.json();
-    return { profile: (data && data.profile) || null, serviceDown: false };
+    return { profile: mergeOfficialProfile(address, (data && data.profile) || null), serviceDown: false };
   } catch (_) {
-    return { profile: null, serviceDown: true };
+    const preset = officialProfileForAddress(address);
+    return { profile: preset, serviceDown: !preset };
   }
 }
 
 async function fetchProfileByUsername(username) {
   try {
     const res = await fetchJsonWithTimeout(PADHAUS_PROFILE_API + "?username=" + encodeURIComponent(username));
-    if (res.status === 404) return { profile: null, serviceDown: false };
-    if (!res.ok) return { profile: null, serviceDown: true };
+    if (res.status === 404) return { profile: officialProfileForUsername(username), serviceDown: false };
+    if (!res.ok) return { profile: officialProfileForUsername(username), serviceDown: !officialProfileForUsername(username) };
     const data = await res.json();
-    return { profile: (data && data.profile) || null, serviceDown: false };
+    const profile = (data && data.profile) || null;
+    return { profile: profile ? mergeOfficialProfile(profile.address, profile) : officialProfileForUsername(username), serviceDown: false };
   } catch (_) {
-    return { profile: null, serviceDown: true };
+    const preset = officialProfileForUsername(username);
+    return { profile: preset, serviceDown: !preset };
   }
 }
 

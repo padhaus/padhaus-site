@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Deployer Profile</title>
 <meta name="description" content="PadHaus deployer profiles: the launches behind a wallet, across every PadHaus network.">
-<link rel="stylesheet" href="style.css?v=20261218m">
+<link rel="stylesheet" href="style.css?v=20261218n">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261218m"></script>
-<script src="app.js?v=20261218m"></script>
+<script src="chains.js?v=20261218n"></script>
+<script src="app.js?v=20261218n"></script>
 </head>
 <body>
 <header>
@@ -84,11 +84,15 @@ function renderProfile() {
   const xLink = p && p.xHandle
     ? ' · <a href="https://x.com/' + esc(p.xHandle) + '" target="_blank" rel="noopener">X — @' + esc(p.xHandle) + "</a>"
     : "";
+  const websiteUrl = p && /^https?:\/\//i.test(p.website || "") ? p.website : "";
+  const websiteLink = websiteUrl
+    ? ' · <a href="' + esc(websiteUrl) + '" target="_blank" rel="noopener">' + esc(websiteUrl.replace(/^https?:\/\//i, "").replace(/\/$/, "")) + "</a>"
+    : "";
   profileRoot.innerHTML =
     '<div class="profile-cover">' + (coverUrl ? '<img src="' + esc(coverUrl) + '" data-ipfs-uri="' + esc(p.cover) + '" alt="">' : "") + "</div>" +
     '<div class="profile-head">' + avatarHtml(p, "profile-avatar") +
       '<div class="card-title"><h2>' + esc(title) + "</h2>" +
-      (p ? '<p class="muted">@' + esc(p.username) + xLink + "</p>" : '<p class="muted">No profile yet</p>') +
+      (p ? '<p class="muted">@' + esc(p.username) + xLink + websiteLink + "</p>" : '<p class="muted">No profile yet</p>') +
       '<p class="mono">' + esc(viewedAddress || (p && p.address) || "") + "</p></div>" +
     "</div>" +
     (p && p.bio ? '<p class="profile-bio">' + esc(p.bio) + "</p>" : "") +
