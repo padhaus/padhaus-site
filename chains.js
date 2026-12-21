@@ -56,12 +56,9 @@ const PADHAUS_CHAINS = {
       "https://robinhood.rpc.pinax.network"
     ],
     factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
-    // Staking for the official $PHAUS (see below) is NOT
-    // live yet. The earlier staking contract is bound to the retired
-    // first $PHAUS contract, so it is deliberately not wired here:
-    // pointing it at the new CA would break or mislead the stake page.
-    stakingAddress: null,
-    stakingTokenAddress: null,
+    // Staking live 2026-12-21 for official $PHAUS CA below.
+    stakingAddress: "0xd9898eb8f51fa9f59b7d9f365dd2609b64daa580",
+    stakingTokenAddress: "0x56b71e4dcd56049df630258e7770e54f704586a0",
     nativeSymbol: "ETH",
     nativeName: "Ether",
     explorerUrl: "https://robinhoodchain.blockscout.com",
