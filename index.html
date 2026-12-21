@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261221a"></script>
+<script src="chains.js?v=20261221b"></script>
 <script src="app.js?v=20261219c"></script>
 <script src="charts.js?v=20261219b"></script>
 </head>
@@ -70,6 +70,12 @@
     <p class="muted hero-note">Tokens are listed below grouped by network; some networks have no tokens yet.</p>
   </section>
 
+  <section class="card" aria-label="Official PHAUS contract" style="margin-top:1rem">
+    <h2 style="margin-top:0">$PHAUS is live</h2>
+    <p class="muted">The official $PHAUS contract on Robinhood Chain, relaunched via Pons. This is the only official $PHAUS address. Staking for this contract is not live yet.</p>
+    <p class="mono" style="word-break:break-all" id="officialPhausCa">0x56b71e4dcd56049df630258e7770e54f704586a0</p>
+    <p><button type="button" id="copyOfficialPhausCa">Copy CA</button></p>
+  </section>
   <div id="notice" class="banner"></div>
   <h2 id="tokens">Tokens launched</h2>
   <p class="muted">Read live from the factory contract on each network, grouped by network. Click a token for details and trading.</p>
@@ -99,7 +105,7 @@
   <div id="groups"></div>
 </main>
 <footer>
-  <span class="muted">PadHaus — fair-launch launchpad</span>
+  <span class="muted">PadHaus — fair-launch launchpad · Official $PHAUS (Robinhood Chain): <span class="mono" style="word-break:break-all">0x56b71e4dcd56049df630258e7770e54f704586a0</span></span>
 </footer>
 <script>
 (async () => {
@@ -631,6 +637,20 @@
     }).catch(() => {});
   }
 })();
+</script>
+<script>
+document.getElementById("copyOfficialPhausCa").onclick = async (e) => {
+  const ca = document.getElementById("officialPhausCa").textContent.trim();
+  try { await navigator.clipboard.writeText(ca); e.target.textContent = "Copied!"; }
+  catch (_) {
+    const ta = document.createElement("textarea"); ta.value = ca;
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); e.target.textContent = "Copied!"; }
+    catch (__) { e.target.textContent = "Copy failed"; }
+    ta.remove();
+  }
+  setTimeout(() => { e.target.textContent = "Copy CA"; }, 2000);
+};
 </script>
 </body>
 </html>
