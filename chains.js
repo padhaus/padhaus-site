@@ -56,8 +56,8 @@ const PADHAUS_CHAINS = {
       "https://robinhood.rpc.pinax.network"
     ],
     factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
-    stakingAddress: null,
-    stakingTokenAddress: null,
+    stakingAddress: "0xa99169f90e485aa31345a59238e568402cea2ed1",
+    stakingTokenAddress: "0x7270C541565239c8aC807f632874f418081C87b6",
     nativeSymbol: "ETH",
     nativeName: "Ether",
     explorerUrl: "https://robinhoodchain.blockscout.com",
