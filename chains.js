@@ -56,7 +56,7 @@ const PADHAUS_CHAINS = {
       "https://robinhood.rpc.pinax.network"
     ],
     factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
-    // Staking for the official $PHAUS (Pons relaunch, see below) is NOT
+    // Staking for the official $PHAUS (see below) is NOT
     // live yet. The earlier staking contract is bound to the retired
     // first $PHAUS contract, so it is deliberately not wired here:
     // pointing it at the new CA would break or mislead the stake page.
@@ -128,7 +128,7 @@ const PADHAUS_HIDDEN_TOKENS = {
   4663: [
     "0xa8a7d6d18b7433b28cd3ba154f7eb8de333f681d",
     // Retired first $PHAUS launched on Padhaus. Ahmad sold out and
-    // relaunched $PHAUS on Pons; the old contract still exists
+    // relaunched $PHAUS; the old contract still exists
     // on-chain but must not appear anywhere on the site.
     "0x7270c541565239c8ac807f632874f418081c87b6"
   ]
@@ -143,12 +143,11 @@ const PADHAUS_HIDDEN_TOKEN_REDIRECTS = {
   }
 };
 
-/* Official $PHAUS contract. Relaunched on Pons on Robinhood Chain
+/* Official $PHAUS contract on Robinhood Chain
  * 2026-12-21, replacing the retired first Padhaus-curve contract.
  * Staking for this contract is not live yet. */
 const PADHAUS_OFFICIAL_PHAUS = {
   chainId: 4663,
   chainName: "Robinhood Chain",
-  address: "0x56b71e4dcd56049df630258e7770e54f704586a0",
-  launchedVia: "Pons"
+  address: "0x56b71e4dcd56049df630258e7770e54f704586a0"
 };
