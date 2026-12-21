@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadHaus — Token Details</title>
-<link rel="stylesheet" href="style.css?v=20261219b">
+<link rel="stylesheet" href="style.css?v=20261221a">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
@@ -34,7 +34,10 @@
     <div class="logo-slot" id="logoSlot"><span class="token-logo token-logo-placeholder">?</span></div>
     <div class="card-title">
       <h2 id="title">Token details</h2>
-      <p class="mono" id="addr"></p>
+      <div class="addr-row">
+        <p class="mono" id="addr"></p>
+        <button id="copyCaBtn" class="secondary copy-ca-btn" type="button" aria-label="Copy contract address">Copy CA</button>
+      </div>
     </div>
   </div>
   <p class="muted" id="description"></p>
@@ -313,6 +316,31 @@ async function updateQuotes() {
     usdPricesReady().then(() => { if (chartSeries) renderChart(); }).catch(() => {});
   }
 })();
+
+/* Copy the full contract address. Clipboard API first, with a
+ * textarea fallback for mobile browsers that block it. */
+document.getElementById("copyCaBtn").onclick = async () => {
+  const btn = document.getElementById("copyCaBtn");
+  if (!tokenAddr || !/^0x[0-9a-fA-F]{40}$/.test(tokenAddr)) return;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(tokenAddr);
+    copied = true;
+  } catch (_) {
+    const ta = document.createElement("textarea");
+    ta.value = tokenAddr;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    try { copied = document.execCommand("copy"); } catch (_) { copied = false; }
+    ta.remove();
+  }
+  btn.textContent = copied ? "Copied!" : "Copy failed";
+  setTimeout(() => { btn.textContent = "Copy CA"; }, 2000);
+};
 
 document.getElementById("connect").onclick = async () => {
   try {

@@ -108,6 +108,9 @@ a { color: var(--accent); }
 .badge-grad { background: rgba(240, 185, 11, .12); font-size: .68rem; padding: .12rem .55rem; vertical-align: middle; }
 .card-head { display: flex; gap: .9rem; align-items: flex-start; }
 .card-title { flex: 1; min-width: 0; }
+.addr-row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.addr-row #addr { margin: .1rem 0; user-select: all; -webkit-user-select: all; }
+.copy-ca-btn { padding: .35rem .8rem; font-size: .82rem; white-space: nowrap; }
 .card-title h3 { margin: 0 0 .2rem; }
 .card-age { white-space: nowrap; }
 .logo-slot { flex: 0 0 auto; }
