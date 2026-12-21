@@ -131,13 +131,6 @@ const PADHAUS_HIDDEN_TOKENS = {
     // relaunched $PHAUS; the old contract still exists
     // on-chain but must not appear anywhere on the site.
     "0x7270c541565239c8ac807f632874f418081c87b6"
-  ],
-  // padhaus.fun ($padhaus) launched on Base by an outside deployer.
-  // Hidden from the site on Ahmad's order 2026-12-21. This address is
-  // the same as the official $HGN on Robinhood Chain above; hiding is
-  // per chain, so $HGN on 4663 stays visible.
-  8453: [
-    "0xaac0962f9663060f2d763035e6302d116021e5a4"
   ]
 };
 
