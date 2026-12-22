@@ -70,6 +70,13 @@
     <p class="muted hero-note">Tokens are listed below grouped by network; some networks have no tokens yet.</p>
   </section>
 
+
+  <section class="card" aria-label="Official PHAUS contract" style="margin-top:1rem">
+    <h2 style="margin-top:0">$PHAUS is live</h2>
+    <p class="muted">The official $PHAUS contract on Base Chain. This is the only official $PHAUS address.</p>
+    <p class="mono" style="word-break:break-all" id="officialPhausCa">0x6648fa188835D99F255e613B467BF80A9905CCcC</p>
+    <p><button type="button" id="copyOfficialPhausCa">Copy CA</button></p>
+  </section>
   <div id="notice" class="banner"></div>
   <h2 id="tokens">Tokens launched</h2>
   <p class="muted">Read live from the factory contract on each network, grouped by network. Click a token for details and trading.</p>
@@ -99,7 +106,7 @@
   <div id="groups"></div>
 </main>
 <footer>
-  <span class="muted">PadHaus — fair-launch launchpad</span>
+  <span class="muted">PadHaus — fair-launch launchpad · Official $PHAUS (Base Chain): <span class="mono" style="word-break:break-all">0x6648fa188835D99F255e613B467BF80A9905CCcC</span></span>
 </footer>
 <script>
 (async () => {
@@ -636,6 +643,20 @@
     }).catch(() => {});
   }
 })();
+</script>
+<script>
+document.getElementById("copyOfficialPhausCa").onclick = async (e) => {
+  const ca = document.getElementById("officialPhausCa").textContent.trim();
+  try { await navigator.clipboard.writeText(ca); e.target.textContent = "Copied!"; }
+  catch (_) {
+    const ta = document.createElement("textarea"); ta.value = ca;
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); e.target.textContent = "Copied!"; }
+    catch (__) { e.target.textContent = "Copy failed"; }
+    ta.remove();
+  }
+  setTimeout(() => { e.target.textContent = "Copy CA"; }, 2000);
+};
 </script>
 </body>
 </html>
