@@ -30,6 +30,13 @@
   </div>
 </header>
 <main class="wide">
+
+  <section class="card" aria-label="Official PHAUS contract" style="margin:28px 0;padding:24px;border:1px solid #26382f;border-radius:18px;background:#0d1512;text-align:center">
+    <h2 style="margin:0 0 8px">$PHAUS is live</h2>
+    <p style="margin:0 0 14px;color:#9fb3a8">The official $PHAUS contract on Robinhood Chain. This is the only official $PHAUS address.</p>
+    <p class="mono" style="word-break:break-all;margin:0 0 16px">0x380caab07c63293057f421cf8e54adc970c81e18</p>
+    <button id="copyOfficialPhausCa" type="button" style="padding:10px 18px;border:0;border-radius:999px;background:#35d07f;color:#06120c;font-weight:700;cursor:pointer">Copy CA</button>
+  </section>
   <section class="hero">
     <h1>THE HOUSE OF<br><span class="hero-accent-line">FAIR LAUNCHES.</span></h1>
     <p class="hero-sub">PadHaus is a fair-launch launchpad with no gatekeepers and no surprises.
@@ -100,7 +107,7 @@
   <div id="groups"></div>
 </main>
 <footer>
-  <span class="muted">PadHaus — fair-launch launchpad</span>
+  <span class="muted">PadHaus — fair-launch launchpad · Official $PHAUS (Robinhood Chain): <span class="mono" style="word-break:break-all">0x380caab07c63293057f421cf8e54adc970c81e18</span></span>
 </footer>
 <script>
 (async () => {
@@ -637,6 +644,9 @@
     }).catch(() => {});
   }
 })();
+</script>
+<script>
+document.getElementById("copyOfficialPhausCa").addEventListener("click",async function(){await navigator.clipboard.writeText("0x380caab07c63293057f421cf8e54adc970c81e18");this.textContent="Copied";setTimeout(()=>this.textContent="Copy CA",1600);});
 </script>
 </body>
 </html>
