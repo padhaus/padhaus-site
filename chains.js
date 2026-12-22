@@ -56,9 +56,8 @@ const PADHAUS_CHAINS = {
       "https://robinhood.rpc.pinax.network"
     ],
     factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
-    // Staking live 2026-12-21 for official $PHAUS CA below.
-    stakingAddress: "0xd9898eb8f51fa9f59b7d9f365dd2609b64daa580",
-    stakingTokenAddress: "0x56b71e4dcd56049df630258e7770e54f704586a0",
+    stakingAddress: null,
+    stakingTokenAddress: null,
     nativeSymbol: "ETH",
     nativeName: "Ether",
     explorerUrl: "https://robinhoodchain.blockscout.com",
@@ -140,11 +139,3 @@ const PADHAUS_HIDDEN_TOKEN_REDIRECTS = {
   }
 };
 
-/* Official $PHAUS contract on Robinhood Chain
- * 2026-12-21, replacing the retired first Padhaus-curve contract.
- * Staking for this contract is not live yet. */
-const PADHAUS_OFFICIAL_PHAUS = {
-  chainId: 4663,
-  chainName: "Robinhood Chain",
-  address: "0x56b71e4dcd56049df630258e7770e54f704586a0"
-};
